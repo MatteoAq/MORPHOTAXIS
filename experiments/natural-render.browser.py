@@ -18,17 +18,18 @@ parser.add_argument('--profile', action='store_true', help='instrument JS stages
 parser.add_argument('--retention-sweep', action='store_true', help='compare adaptive, direct-only and retained-only paths on the same runner')
 parser.add_argument('--policy-sweep', action='store_true', help='compare bounded adaptive fallback candidates')
 parser.add_argument('--motion', choices=('natural','pan'), default='natural', help='natural tracking or repeated manual camera motion')
+parser.add_argument('--opaque-sweep', action='store_true', help='compare alpha:false for the opaque main canvas, without modifying the game')
 args = parser.parse_args()
 if args.seconds < 1 or args.zoom <= 0:
     parser.error('seconds >= 1 and zoom > 0 required')
 r = Path(__file__).parent
 source = (r / 'live.html').read_text()
 data = json.loads(args.fixture.read_text())
-if sum((bool(args.baseline),bool(args.candidate),args.retention_sweep,args.policy_sweep))>1:
+if sum((bool(args.baseline),bool(args.candidate),args.retention_sweep,args.policy_sweep,args.opaque_sweep))>1:
     parser.error('select only one comparison mode')
 variants = (['adaptive','brief','patient','retained','retained','patient','brief','adaptive'] if args.policy_sweep else
             ['adaptive','direct','retained','retained','direct','adaptive'] if args.retention_sweep else
-            ['old','new','new','old'] if args.baseline or args.candidate else ['new','new'])
+            ['old','new','new','old'] if args.baseline or args.candidate or args.opaque_sweep else ['new','new'])
 results = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM', '/usr/bin/chromium'), headless=True, args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -70,7 +71,12 @@ with sync_playwright() as p:
                     assert code.count(original) == 1, fn
                     code = code.replace(original, replacement)
             return '<script>'+code+'</script>'
-        pg.set_content(re.sub(r'<script src="([^"]+)"></script>', inline, source))
+        html = re.sub(r'<script src="([^"]+)"></script>', inline, source)
+        if args.opaque_sweep and variant == 'new':
+            old = 'ctx=cv.getContext("2d")'
+            assert html.count(old) == 1
+            html = html.replace(old, 'ctx=cv.getContext("2d",{alpha:false})')
+        pg.set_content(html)
         pg.click('#start')
         scene = pg.evaluate('''({data,zoom:requestedZoom})=>{
           paused=true;world=TissueWorld.createTissueWorld({patches:data.patches,edges:data.edges},{...data,W:data.W||2600,H:data.H||1800});

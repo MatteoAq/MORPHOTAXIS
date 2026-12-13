@@ -43,27 +43,21 @@ jobs:
           node experiments/single-contour-parity.test.js /tmp/anatomy-before.js | tee audit/single-contours.json
       - name: Install Chromium driver
         run: |
-          python -m pip install playwright pillow
+          python -m pip install playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - name: Verify exact shared geometry in Chromium
         run: |
           set -o pipefail
           python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
-      - name: Verify opaque canvas on complete game frames
+      - name: Diagnose tissue cache invalidation during natural tracking
         run: |
           set -o pipefail
-          for dpr in 1 2; do
-            python experiments/opaque-canvas.browser.test.py audit/fixture.json --dpr "$dpr" --output audit/opaque-diagnostics | tee "audit/opaque-parity-dpr$dpr.json"
-          done
-      - name: Compare opaque canvas during natural tracking (ABBA)
+          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --cache-reasons --profile | tee audit/cache-natural.jsonl
+      - name: Diagnose tissue cache invalidation during camera motion
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --opaque-sweep --seconds 8 --zoom .53 | tee audit/opaque-abba.jsonl
-      - name: Compare opaque canvas during camera motion (ABBA)
-        run: |
-          set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --opaque-sweep --seconds 8 --zoom .53 --motion pan | tee audit/opaque-pan-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --motion pan --cache-reasons --profile | tee audit/cache-pan.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

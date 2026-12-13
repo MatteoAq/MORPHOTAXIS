@@ -36,3 +36,12 @@ function benchmark(make,step){const q=make();for(let i=0;i<60;i++)step(q);const 
 const base=benchmark(fixture,q=>q.step(1/60));
 const tissue=benchmark(()=>{const q=fixture();return createTissueWorld(buildTissues(q.cells,q.links),q)},q=>q.step(1/60));
 console.log(JSON.stringify({baselineMs:base,tissueMs:tissue,steps:180,note:'Different experimental dynamics; not an equivalent end-to-end game or FPS comparison'}));
+
+const isolatedPatch=(id,x,team=1)=>({id,team,role:1,count:8,mass:176,energy:0,x,y:500,traits:[.2,.2,.3],tissue:[0,.8,0,0],members:Array.from({length:8},(_,i)=>id*8+i),radius:60,rx:52,ry:30,angle:0});
+const empty=createTissueWorld({patches:[isolatedPatch(0,200),isolatedPatch(1,800,2)],edges:[]},{W:1600,H:1000,lights:[],food:[]});
+empty.mark(200,500,3);for(let i=0;i<1200;i++)empty.step(1/60);
+const depleted=empty.totals();
+assert.ok(depleted.mass<352&&depleted.energy===0);
+assert.ok(empty.patches[1].chemical.every(v=>v===0),'enemy and disconnected tissue receive no chemical signal');
+assert.ok(Math.abs(352-depleted.mass-empty.ledger.starvation)<1e-8,'starvation accounts for lost biomass');
+console.log('PASS: starvation and signal isolation');

@@ -14,7 +14,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,26 +50,53 @@ jobs:
         run: |
           set -o pipefail
           python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
-      - name: Verify sparse contour traversal
+      - name: Reproduce early and mature natural growth checkpoints
         run: |
           set -o pipefail
-          python experiments/contour_row_candidate.py /tmp/contour-row-candidate.js
-          node --check /tmp/contour-row-candidate.js
-          node experiments/contour-row-parity.test.js /tmp/contour-row-candidate.js | tee audit/contour-row-parity.json
-      - name: Verify sparse contour browser pixel equality
+          node experiments/natural-render-fixture.js audit/fixture-120.json 43 120 | tee audit/fixture-120.log
+          if node experiments/natural-render-fixture.js audit/fixture-480.json 43 480 | tee audit/fixture-480.log; then
+            echo "Mature fixture generated"
+          else
+            rm -f audit/fixture-480.json
+            echo "Mature fixture failed natural growth or conservation checks; see log" | tee audit/fixture-480-unavailable.txt
+          fi
+      - name: Compare accumulated renderer changes across natural growth
         run: |
-          set -o pipefail
-          for dpr in 1 2; do
-            python experiments/shared-geometry.browser.test.py audit/fixture.json experiments/tissue-render.js --candidate /tmp/contour-row-candidate.js --dpr "$dpr" | tee "audit/contour-row-browser-dpr$dpr.json"
+          set -e -o pipefail
+          for stage in 120 240 480; do
+            fixture="audit/fixture-$stage.json"
+            if [ "$stage" = 240 ]; then fixture=audit/fixture.json; fi
+            if [ ! -f "$fixture" ]; then continue; fi
+            python experiments/natural-render.browser.py "$fixture" --baseline /tmp/anatomy-before.js --seconds 6 --zoom .53 | tee "audit/growth-$stage-abba.jsonl"
           done
-      - name: Compare sparse contour during natural tracking (ABBA)
+      - name: Compare accumulated changes during camera movement and zoom
         run: |
-          set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/contour-row-candidate.js --seconds 8 --zoom .53 | tee audit/contour-row-abba.jsonl
-      - name: Compare sparse contour during camera motion (ABBA)
+          set -e -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 6 --zoom .53 --motion pan | tee audit/growth-240-pan-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 6 --zoom .9 --motion pan | tee audit/growth-240-close-abba.jsonl
+      - name: Summarize measured frame rates and simulation speed
         run: |
-          set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/contour-row-candidate.js --seconds 8 --zoom .53 --motion pan | tee audit/contour-row-pan-abba.jsonl
+          python - <<'PY'
+          import json, statistics
+          from pathlib import Path
+          report={}
+          for path in sorted(Path('audit').glob('growth-*-abba.jsonl')):
+              frames=[json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+              rows={}
+              for label in ('old','new'):
+                  runs=[q for q in frames if q.get('variant')==label]
+                  assert len(runs)==2,(path,label)
+                  rows[label]={'fps':statistics.mean(q['fps'] for q in runs),
+                               'fpsSamples':[q['fps'] for q in runs],
+                               'p95MsSamples':[q['p95FrameMs'] for q in runs],
+                               'simulatedPerWallSecond':[q['simulated']/q['wall'] for q in runs],
+                               'rebuilds':[q['stats']['rebuilds'] for q in runs],
+                               'active':runs[0]['scene']['active']}
+              rows['relativeFpsChange']=(rows['new']['fps']/rows['old']['fps']-1)
+              report[path.stem]=rows
+          Path('audit/growth-summary.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

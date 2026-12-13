@@ -39,7 +39,7 @@ function drawRelations(ctx,g,visible,zoom,t){
 // Vector boundary extraction from a bounded geometric occupancy grid. The grid
 // is transient geometry, never a bitmap or texture drawn to the screen.
 function organContour(parts,bonds,zoom){
- const cell=clamp(2/zoom,3,12);
+ const cell=clamp(3/zoom,1.2,12);
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(const q of parts){minX=Math.min(minX,q.x-q.rx*1.1);maxX=Math.max(maxX,q.x+q.rx*1.1);minY=Math.min(minY,q.y-q.rx*1.1);maxY=Math.max(maxY,q.y+q.rx*1.1)}
  const ox=Math.floor(minX/cell)*cell-cell,oy=Math.floor(minY/cell)*cell-cell,nx=Math.ceil((maxX-ox)/cell)+2,ny=Math.ceil((maxY-oy)/cell)+2;
@@ -54,13 +54,57 @@ function organContour(parts,bonds,zoom){
  const path=new Path2D();let vertices=0;
  while(next.size){const first=next.keys().next().value,loop=[first];let a=first;do{const q=next.get(a);if(!q||!q.length)break;const b=q.pop();if(!q.length)next.delete(a);a=b;loop.push(a)}while(a!==first);if(a!==first||loop.length<5)continue;loop.pop();
   const v=loop.filter((p,i)=>{const prev=loop[(i+loop.length-1)%loop.length],n=loop[(i+1)%loop.length];return p-prev!==n-p}).map(p=>[ox+(p%stride)*cell,oy+Math.floor(p/stride)*cell]);if(v.length<3)continue;
-  vertices+=v.length;const prev=v[v.length-1];path.moveTo((prev[0]+v[0][0])/2,(prev[1]+v[0][1])/2);for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length];path.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}path.closePath();
+  vertices+=v.length;const smooth=v.map((p,i)=>{const a=v[(i+v.length-1)%v.length],b=v[(i+1)%v.length];const d1=Math.hypot(p[0]-a[0],p[1]-a[1]),d2=Math.hypot(b[0]-p[0],b[1]-p[1]),k1=Math.min(.22,cell*.65/Math.max(cell,d1)),k2=Math.min(.22,cell*.65/Math.max(cell,d2));return [p[0]+(a[0]-p[0])*k1+(b[0]-p[0])*k2,p[1]+(a[1]-p[1])*k1+(b[1]-p[1])*k2]});const prev=smooth[smooth.length-1];path.moveTo((prev[0]+smooth[0][0])/2,(prev[1]+smooth[0][1])/2);for(let i=0;i<smooth.length;i++){const a=smooth[i],b=smooth[(i+1)%smooth.length];path.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}path.closePath();
  }
  return {path,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY};
+}
+function drawOrganLabels(ctx,world,g,camera,viewport){
+ const {x,y,zoom}=camera,{w,h}=viewport;
+ if(world.organs){
+  const names=['Фотосинтез','Транспорт','Защита','Рост'],labels=[];
+  ctx.font=(12/zoom)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const organ of world.organs){if(organ.team!==1)continue;
+   const parts=organ.members.map(id=>g.get(id)).filter(q=>q&&q.p.organ===organ.id&&q.p.role===organ.role);if(!parts.length)continue;
+   const mass=parts.reduce((s,q)=>s+q.p.mass,0),px=parts.reduce((s,q)=>s+q.x*q.p.mass,0)/mass,py=Math.min(...parts.map(q=>q.y-Math.hypot(q.rx*Math.sin(q.angle),q.ry*Math.cos(q.angle))))-10/zoom;
+   const sx=(px-x)*zoom+w/2,sy=(py-y)*zoom+h/2,label=names[organ.role]+(parts.length>1?' · '+parts.length:'');
+   const width=ctx.measureText(label).width*zoom+12;if(sx-width/2<8||sx+width/2>w-8||sy<75||sy>h-125||labels.some(q=>Math.abs(q.x-sx)<(q.w+width)/2&&Math.abs(q.y-sy)<21))continue;
+   labels.push({x:sx,y:sy,w:width});ctx.strokeStyle='#07191d';ctx.lineWidth=3.4/zoom;ctx.strokeText(label,px,py);ctx.fillStyle=rgb(palette[organ.role]);ctx.fillText(label,px,py);
+  }
+ }
 }
 const overviewCache=new WeakMap();
 // At overview scale, preserve the connected footprint but shade functional
 // regions as units. No per-lobe gradient, clipping, organelle or flow particle.
+// Screen-space detail is continuous. All anatomy uses vector paths, batched
+// by pigment and opacity; no per-tissue clipping or offscreen textures.
+function smoothstep(a,b,x){const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)}
+function detailWeight(q,zoom,density){return smoothstep(9,24,q.ry*zoom)*(1-.84*smoothstep(70,450,density))}
+function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density){
+ const batches=new Map();let detail=0,organelleCount=0,tile=0;const side=64/zoom;const tileOf=q=>Math.floor(q.x/side)+':'+Math.floor(q.y/side);
+ function batch(color,alpha,stroke=false){const bucket=Math.round(clamp(alpha,0,1)*12);if(!bucket)return null;const key=tile+':'+color.join(',')+':'+bucket+':'+stroke;let b=batches.get(key);if(!b){b={path:new Path2D(),color,alpha:bucket/12,stroke};batches.set(key,b)}return b.path}
+ function oval(path,q,x,y,rx,ry){if(!path)return;const co=Math.cos(q.angle),si=Math.sin(q.angle),px=q.x+co*x-si*y,py=q.y+si*x+co*y;path.moveTo(px+co*rx,py+si*rx);path.ellipse(px,py,rx,ry,q.angle,0,TAU);path.closePath()}
+ function curve(path,q,x0,y0,x1,y1,x2,y2){if(!path)return;const co=Math.cos(q.angle),si=Math.sin(q.angle);path.moveTo(q.x+co*x0-si*y0,q.y+si*x0+co*y0);path.quadraticCurveTo(q.x+co*x1-si*y1,q.y+si*x1+co*y1,q.x+co*x2-si*y2,q.y+si*x2+co*y2)}
+ for(const q of parts){tile=tileOf(q);const p=q.p,a=detailWeight(q,zoom,density),energy=clamp(p.energy/(p.mass*2.7),0,1);if(a<.03)continue;detail+=a;organelleCount++;
+  const color=viewMode?palette[p.role]||palette[1]:palette[p.traits.indexOf(Math.max(...p.traits))===1?2:p.traits[0]>=p.traits[2]?0:1];
+  // A single functional core stays readable under high density. Fine anatomy
+  // fades in only when projected detail is high enough to distinguish it.
+  const rich=a*smoothstep(.18,.65,a);
+  oval(batch(color,a*(.44+.16*energy)),q,0,0,q.rx*.16,q.ry*.17);
+  // Layered translucent cross-sections restore local volume without a gradient per lobe.
+  oval(batch(color,rich*.18),q,-q.rx*.07,-q.ry*.10,q.rx*.77,q.ry*.70);
+  oval(batch(color,rich*.12),q,-q.rx*.12,-q.ry*.19,q.rx*.48,q.ry*.39);
+  if(!viewMode&&p.traits[0]>.24){const path=batch([157,211,118],rich*(.36+.24*energy)),n=Math.min(5,Math.ceil(p.traits[0]*5));for(let i=0;i<n;i++)oval(path,q,((i+.5)/n*2-1)*q.rx*.62,Math.sin(i*2.4+p.id)*q.ry*.24,q.rx*.115,q.ry*.095)}
+  const line=batch(color,rich*(.35+.32*energy),true);
+  if(p.role===0){for(let i=-1;i<=1;i++)curve(line,q,-q.rx*.48,i*q.ry*.24,0,(i+.32)*q.ry*.24,q.rx*.48,i*q.ry*.24)}
+  else if(p.role===1)curve(line,q,-q.rx*.68,0,0,q.ry*.19,q.rx*.68,0);
+  else if(p.role===2){for(let i=-1;i<=1;i++)curve(line,q,i*q.rx*.24,-q.ry*.36,(i+.32)*q.rx*.24,0,i*q.rx*.24,q.ry*.36)}
+  else oval(batch(color,rich*.52),q,0,0,q.rx*.22,q.ry*.24);
+  if(p.count<=4){oval(batch(color,rich*.42),q,-q.rx*.05,q.ry*.04,q.rx*.14,q.ry*.18);oval(line,q,-q.rx*.05,q.ry*.04,q.rx*.14,q.ry*.18)}
+ }
+ for(const {a,b,e} of bonds){tile=tileOf(a);const weight=Math.min(detailWeight(a,zoom,density),detailWeight(b,zoom,density)),flow=e.flow||0;if(weight<.18)continue;const rich=weight*smoothstep(.18,.65,weight);const line=batch(flow>=0?[179,216,177]:[162,205,226],rich*.34,true);if(line){line.moveTo(a.x,a.y);line.lineTo(b.x,b.y)}if(Math.abs(flow)>.035){const u=((t*.35*Math.sign(flow)+e.a*.137)%1+1)%1,spot=batch([213,241,200],rich*.85);if(spot){const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u,r=1.3/zoom;spot.moveTo(x+r,y);spot.ellipse(x,y,r,r,0,0,TAU);spot.closePath()}}}
+ ctx.lineWidth=1.05/zoom;ctx.lineCap='round';for(const b of batches.values()){if(b.stroke){ctx.strokeStyle=rgb(b.color,b.alpha);ctx.stroke(b.path)}else{ctx.fillStyle=rgb(b.color,b.alpha);ctx.fill(b.path)}}
+ return {detail,organelleCount,batches:batches.size};
+}
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode){
  const {x,y,zoom}=camera,{w,h}=viewport,g=new Map(),teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  const lod=new Map();let count=0,links=0;
@@ -76,19 +120,21 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode){
  }
  ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
  let cache=overviewCache.get(world);if(!cache){cache=new Map();overviewCache.set(world,cache)}const used=new Set();
- let regions=0;for(const [team,a] of [...teams].sort((a,b)=>(a[0]===1)-(b[0]===1))){
+ let regions=0,detail=0,organelleCount=0,batches=0;for(const [team,a] of [...teams].sort((a,b)=>(a[0]===1)-(b[0]===1))){
   function outline(key,parts,bonds){if(!parts.length)return null;used.add(key);let c=cache.get(key);const changed=!c||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
    if(changed){let v=organContour(parts,bonds,zoom);if(!v){const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
   }
-  const shape=outline('team'+team,a.parts,a.bonds);if(!shape)continue;ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;ctx.stroke(shape.path);
-  for(const [key,r] of a.regions){regions++;const q=outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),base=team===1?[23,61,58]:[32,50,55],strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));const grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(c.map(v=>Math.min(255,v+15))));grad.addColorStop(.55,rgb(c));grad.addColorStop(1,rgb(c.map(v=>Math.round(v*.65))));ctx.fillStyle=grad;ctx.fill(q.path)}
+  const shape=outline('team'+team,a.parts,a.bonds);if(!shape)continue;ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;
+  for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),base=team===1?[23,61,58]:[32,50,55],strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));const grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(c.map(v=>Math.min(255,v+15))));grad.addColorStop(.55,rgb(c));grad.addColorStop(1,rgb(c.map(v=>Math.round(v*.65))));ctx.fillStyle=grad;ctx.fill(q.path)}
+  ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;ctx.stroke(shape.path);
+  const d=drawAnatomy(ctx,a.parts,a.bonds,zoom,t,viewMode,count);detail+=d.detail;organelleCount+=d.organelleCount;batches+=d.batches;
   ctx.strokeStyle='#c2dfbd40';ctx.lineWidth=1/zoom;ctx.lineCap='round';ctx.stroke(a.veins);ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(a.guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(a.damage);
  }
- for(const key of cache.keys())if(!used.has(key))cache.delete(key);drawRelations(ctx,g,visible,zoom,t);
- ctx.restore();return {patches:g.size,visible:count,links,membranes:teams.size*2,regions,overview:true};
+ for(const key of cache.keys())if(!used.has(key))cache.delete(key);drawRelations(ctx,g,visible,zoom,t);if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport);
+ ctx.restore();return {patches:g.size,visible:count,links,membranes:teams.size*2,regions,overview:true,detail,organelleCount,batches};
 }
 function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false){
- if(world.organs&&world.patches.length>=80&&camera.zoom<=.8&&!viewMode)return renderOrganOverview(ctx,world,camera,viewport,t,viewMode);
+ if(world.organs&&world.patches.length>=80)return renderOrganOverview(ctx,world,camera,viewport,t,viewMode);
  const {x,y,zoom}=camera,{w,h}=viewport;
  const g=new Map(),groups=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(!groups.has(p.team))groups.set(p.team,{outer:new Path2D(),inner:new Path2D(),parts:[],edges:[]});const group=groups.get(p.team);if(visible(q,q.rx*1.2)){lobe(group.outer,q,1.035,t);lobe(group.inner,q,1,t);group.parts.push(q)}}
@@ -122,19 +168,9 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
   }
  }
  drawRelations(ctx,g,visible,zoom,t);
- if(viewMode&&world.organs){
-  const names=['Фотосинтез','Транспорт','Защита','Рост'],labels=[];
-  ctx.font=(12/zoom)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
-  for(const organ of world.organs){if(organ.team!==1)continue;
-   const parts=organ.members.map(id=>g.get(id)).filter(q=>q&&q.p.organ===organ.id&&q.p.role===organ.role);if(!parts.length)continue;
-   const mass=parts.reduce((s,q)=>s+q.p.mass,0),px=parts.reduce((s,q)=>s+q.x*q.p.mass,0)/mass,py=Math.min(...parts.map(q=>q.y-Math.hypot(q.rx*Math.sin(q.angle),q.ry*Math.cos(q.angle))))-10/zoom;
-   const sx=(px-x)*zoom+w/2,sy=(py-y)*zoom+h/2,label=names[organ.role]+(parts.length>1?' · '+parts.length:'');
-   const width=ctx.measureText(label).width*zoom+12;if(sx-width/2<8||sx+width/2>w-8||sy<75||sy>h-125||labels.some(q=>Math.abs(q.x-sx)<(q.w+width)/2&&Math.abs(q.y-sy)<21))continue;
-   labels.push({x:sx,y:sy,w:width});ctx.strokeStyle='#07191d';ctx.lineWidth=3.4/zoom;ctx.strokeText(label,px,py);ctx.fillStyle=rgb(palette[organ.role]);ctx.fillText(label,px,py);
-  }
- }
+ if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport);
  ctx.restore();
  return {patches:g.size,visible:[...groups.values()].reduce((s,q)=>s+q.parts.length,0),links:[...groups.values()].reduce((s,q)=>s+q.edges.length,0),membranes:groups.size*2};
 }
-const api={geometry,renderTissues,organContour};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
+const api={geometry,renderTissues,organContour,detailWeight};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
 })(typeof window==='undefined'?globalThis:window);

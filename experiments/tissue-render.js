@@ -299,8 +299,16 @@ function organContourPitch(parts,zoom,size,inspect){
  let minor=Infinity;for(const q of parts)minor=Math.min(minor,q.ry*zoom);
  return Math.min(3+1.5*smoothstep(160,280,size)*(1-smoothstep(24,44,minor)),Math.max(3,minor/5));
 }
-function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null){
- const {x,y,zoom}=camera,{w,h}=viewport,g=new Map(),teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
+// One geometry snapshot per synchronous render. Never retain across simulation steps.
+function prepareGeometry(world){
+ const g=new Map(),bonds=[];
+ for(const p of world.patches)if(p.mass>0)g.set(p.id,geometry(p));
+ for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;
+  bonds.push({a,b,e,mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},radius:Math.hypot(a.x-b.x,a.y-b.y)/2+Math.max(a.rx,b.rx)});
+ }return {g,bonds};
+}
+function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null,prepared=prepareGeometry(world)){
+ const {x,y,zoom}=camera,{w,h}=viewport,{g,bonds}=prepared,teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  const lod=new Map(),organSizes=new Map();let count=0,links=0;
  function group(p){let a=teams.get(p.team);if(!a){a={regions:new Map(),parts:[],bonds:[],veins:new Path2D(),damage:new Path2D(),guard:new Path2D()};teams.set(p.team,a)}return a}
  function region(a,p){const key=p.organ==null?'p'+p.id:'o'+p.role+':'+p.organ;let r=a.regions.get(key);if(!r){r={mass:0,energy:0,traits:[0,0,0],role:p.role,parts:[],bonds:[]};a.regions.set(key,r)}return r}
@@ -308,8 +316,8 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
  function include(q){const p=q.p;if(lod.has(p.id))return;const a=group(p),r=region(a,p);lod.set(p.id,r);a.parts.push(q);r.parts.push(q);r.mass+=p.mass;r.energy+=p.energy;for(let i=0;i<3;i++)r.traits[i]+=p.traits[i]*p.mass;
   if(!staticOnly){if(p.damage>.08)ellipse(a.damage,q,1.025);if(p.chemical?.[1]>.08)ellipse(a.guard,q,1.08)}
  }
- for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);const key=q.renderOrganKey=organKey(p);if(key!==null)organSizes.set(key,(organSizes.get(key)||0)+1);if(visible(q,q.rx*1.2)){count++;include(q)}}
- for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;const d=Math.hypot(a.x-b.x,a.y-b.y),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,d/2+Math.max(a.rx,b.rx)))continue;links++;include(a);include(b);const k=group(a.p);const bond={a,b,e};k.bonds.push(bond);const ra=lod.get(e.a),rb=lod.get(e.b);if(ra===rb)ra.bonds.push({a,b,e});
+ for(const q of g.values()){const p=q.p,key=q.renderOrganKey=organKey(p);if(key!==null)organSizes.set(key,(organSizes.get(key)||0)+1);if(visible(q,q.rx*1.2)){count++;include(q)}}
+ for(const {a,b,e,mid,radius} of bonds){if(!visible(mid,radius))continue;links++;include(a);include(b);const k=group(a.p);const bond={a,b,e};k.bonds.push(bond);const ra=lod.get(e.a),rb=lod.get(e.b);if(ra===rb)ra.bonds.push({a,b,e});
  }
  ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
  let cache=overviewCache.get(world);if(!cache){cache=new Map();overviewCache.set(world,cache)}const used=new Set();
@@ -386,17 +394,16 @@ function createTissueLayer(makeCanvas,options={}){
  const pad=48;
  // Capture only the body geometry that the padded layer actually renders.
  // Long bridges can enter the view even when both endpoint membranes are outside.
- function scope(world,camera,w,h){
-  const {x,y,zoom}=camera,g=new Map(),parts=new Map(),edges=[];
+ function scope(prepared,camera,w,h){
+  const {x,y,zoom}=camera,{g,bonds}=prepared,parts=new Map(),edges=[];
   const visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
-  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(visible(q,q.rx*1.2))parts.set(p.id,p)}
-  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;
-   const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,Math.hypot(a.x-b.x,a.y-b.y)/2+Math.max(a.rx,b.rx)))continue;
+  for(const q of g.values())if(visible(q,q.rx*1.2))parts.set(q.p.id,q.p);
+  for(const {a,b,e,mid,radius} of bonds){if(!visible(mid,radius))continue;
    edges.push(e);parts.set(a.p.id,a.p);parts.set(b.p.id,b.p);
   }return {parts,edges};
  }
- function snapshot(world,camera,w,h){const current=scope(world,camera,w,h);return {parts:new Map([...current.parts].map(([id,p])=>[id,{id,team:p.team,role:p.role,organ:p.organ,mass:p.mass,x:p.x,y:p.y,rx:p.rx,ry:p.ry,angle:p.angle||0,energy:p.energy/p.mass,traits:p.traits.slice()}])),edges:current.edges.map(e=>({a:e.a,b:e.b,count:e.count,direction:flowDirection(e)}))}}
- function canReuse(world,camera,view,t,mode){
+ function snapshot(prepared,camera,w,h){const current=scope(prepared,camera,w,h);return {parts:new Map([...current.parts].map(([id,p])=>[id,{id,team:p.team,role:p.role,organ:p.organ,mass:p.mass,x:p.x,y:p.y,rx:p.rx,ry:p.ry,angle:p.angle||0,energy:p.energy/p.mass,traits:p.traits.slice()}])),edges:current.edges.map(e=>({a:e.a,b:e.b,count:e.count,direction:flowDirection(e)}))}}
+ function canReuse(world,camera,view,t,mode,prepared){
   if(!saved||saved.world!==world||saved.mode!==mode||saved.w!==view.w||saved.h!==view.h||saved.dpr!==(view.dpr||1)||t<saved.time||t-saved.time>.16)return null;
   const z=camera.zoom,scale=z/saved.zoom;if(Math.abs(scale-1)>.035)return null;
   // Estimate common translation from the previously rendered tissue, not the
@@ -406,7 +413,7 @@ function createTissueLayer(makeCanvas,options={}){
   if(mass){tx/=mass;ty/=mass}
   function valid(tx,ty){const dx=(saved.x+tx-camera.x)*z,dy=(saved.y+ty-camera.y)*z;
    if(Math.abs(dx)+view.w/2>(view.w/2+pad)*scale||Math.abs(dy)+view.h/2>(view.h/2+pad)*scale)return null;
-   const current=scope(world,{x:saved.x+tx,y:saved.y+ty,zoom:saved.zoom},view.w+2*pad,view.h+2*pad);
+   const current=scope(prepared,{x:saved.x+tx,y:saved.y+ty,zoom:saved.zoom},view.w+2*pad,view.h+2*pad);
    if(current.parts.size!==saved.parts.size||current.edges.length!==saved.edges.length)return null;
    for(const [id,p] of current.parts){const q=saved.parts.get(id);if(!q||p.team!==q.team||p.role!==q.role||p.organ!==q.organ)return null;
     if(Math.abs(p.x-q.x-tx)*z>1.2||Math.abs(p.y-q.y-ty)*z>1.2||Math.abs(Math.sqrt(p.mass)-Math.sqrt(q.mass))*4.1*z>.85||Math.abs(p.rx-q.rx)*z>.85||Math.abs(p.ry-q.ry)*z>.85||Math.abs((p.angle||0)-q.angle)>.06||Math.abs(p.energy/p.mass-q.energy)>.06||p.traits.some((v,j)=>Math.abs(v-q.traits[j])>.035))return null;
@@ -416,14 +423,14 @@ function createTissueLayer(makeCanvas,options={}){
   }
   return valid(tx,ty)||(Math.abs(tx)+Math.abs(ty)>1e-8?valid(0,0):null);
  }
- function drawEffects(ctx,world,camera,view,t,mode){
-  const {x,y,zoom}=camera,{w,h}=view,g=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
+ function drawEffects(ctx,world,camera,view,t,mode,prepared){
+  const {x,y,zoom}=camera,{w,h}=view,{g,bonds}=prepared,visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
   const guard=new Path2D(),damage=new Path2D(),flows=new Map();let density=0;
-  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(!visible(q,q.rx*1.2))continue;density++;
+  for(const q of g.values()){const p=q.p;if(!visible(q,q.rx*1.2))continue;density++;
    for(const [active,path,f] of [[p.damage>.08,damage,1.025],[p.chemical?.[1]>.08,guard,1.08]])if(active){path.moveTo(q.x+Math.cos(q.angle)*q.rx*f,q.y+Math.sin(q.angle)*q.rx*f);path.ellipse(q.x,q.y,q.rx*f,q.ry*f,q.angle,0,TAU);path.closePath()}
   }
   ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
-  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team||Math.abs(e.flow||0)<=.035||(!visible(a,a.rx)&&!visible(b,b.rx)))continue;const weight=Math.min(detailWeight(a,zoom,density),detailWeight(b,zoom,density));const alpha=Math.round(weight*smoothstep(.18,.65,weight)*.85*12);if(weight<.18||alpha<1)continue;const key=Math.floor(a.x*zoom/64)+':'+Math.floor(a.y*zoom/64)+':'+alpha;let f=flows.get(key);if(!f){f={path:new Path2D(),alpha:alpha/12};flows.set(key,f)}const flow=f.path,u=((t*.35*Math.sign(e.flow)+e.a*.137)%1+1)%1,px=a.x+(b.x-a.x)*u,py=a.y+(b.y-a.y)*u,r=1.3/zoom;flow.moveTo(px+r,py);flow.ellipse(px,py,r,r,0,0,TAU);flow.closePath()}
+  for(const {a,b,e} of bonds){if(Math.abs(e.flow||0)<=.035||(!visible(a,a.rx)&&!visible(b,b.rx)))continue;const weight=Math.min(detailWeight(a,zoom,density),detailWeight(b,zoom,density));const alpha=Math.round(weight*smoothstep(.18,.65,weight)*.85*12);if(weight<.18||alpha<1)continue;const key=Math.floor(a.x*zoom/64)+':'+Math.floor(a.y*zoom/64)+':'+alpha;let f=flows.get(key);if(!f){f={path:new Path2D(),alpha:alpha/12};flows.set(key,f)}const flow=f.path,u=((t*.35*Math.sign(e.flow)+e.a*.137)%1+1)%1,px=a.x+(b.x-a.x)*u,py=a.y+(b.y-a.y)*u,r=1.3/zoom;flow.moveTo(px+r,py);flow.ellipse(px,py,r,r,0,0,TAU);flow.closePath()}
   for(const f of flows.values()){ctx.fillStyle=rgb([213,241,200],f.alpha);ctx.fill(f.path)}ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(damage);drawRelations(ctx,g,visible,zoom,t);if(mode)drawOrganLabels(ctx,world,g,camera,view);ctx.restore();
  }
  function render(ctx,world,camera,view,t,mode=false){
@@ -433,23 +440,24 @@ function createTissueLayer(makeCanvas,options={}){
   // Probe retention again after a bounded burst so calm tissue recovers reuse.
   if(worldRef!==world||t<lastTime){clear();worldRef=world}
   const advanced=t>lastTime;lastTime=t;
-  let offset=canReuse(world,camera,view,t,mode);
+  const prepared=prepareGeometry(world);
+  let offset=canReuse(world,camera,view,t,mode,prepared);
   if(options.adaptiveDirect!==false){
    if(offset)streak=0;
    else if(saved&&advanced&&++streak>=3){directRemaining=8;streak=0}
    if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;
     ctx.save();ctx.translate(-pad,-pad);
-    const result=renderOrganOverview(ctx,world,camera,{w:view.w+2*pad,h:view.h+2*pad,dpr:view.dpr||1},t,mode,true,options.gpu);
-    ctx.restore();drawEffects(ctx,world,camera,view,t,mode);return result;
+    const result=renderOrganOverview(ctx,world,camera,{w:view.w+2*pad,h:view.h+2*pad,dpr:view.dpr||1},t,mode,true,options.gpu,prepared);
+    ctx.restore();drawEffects(ctx,world,camera,view,t,mode,prepared);return result;
    }
   }
   if(!offset){
    if(!surface)surface=makeCanvas();const w=view.w+pad*2,h=view.h+pad*2,dpr=view.dpr||1,sw=Math.ceil(w*dpr),sh=Math.ceil(h*dpr);if(surface.width!==sw||surface.height!==sh){surface.width=sw;surface.height=sh}const c=surface.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
-   const result=renderOrganOverview(c,world,camera,{w,h,dpr},t,mode,true,options.gpu);
-   saved={world,mode,time:t,x:camera.x,y:camera.y,zoom:camera.zoom,w:view.w,h:view.h,dpr,result,...snapshot(world,camera,w,h)};stats.rebuilds++;offset={tx:0,ty:0};
+   const result=renderOrganOverview(c,world,camera,{w,h,dpr},t,mode,true,options.gpu,prepared);
+   saved={world,mode,time:t,x:camera.x,y:camera.y,zoom:camera.zoom,w:view.w,h:view.h,dpr,result,...snapshot(prepared,camera,w,h)};stats.rebuilds++;offset={tx:0,ty:0};
   }else {stats.reuses++;if(Math.abs(offset.tx)+Math.abs(offset.ty)>.05)stats.translated++}
   const scale=camera.zoom/saved.zoom,dx=(saved.x+offset.tx-camera.x)*camera.zoom,dy=(saved.y+offset.ty-camera.y)*camera.zoom,w=(view.w+2*pad)*scale,h=(view.h+2*pad)*scale;
-  ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);drawEffects(ctx,world,camera,view,t,mode);return saved.result;
+  ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);drawEffects(ctx,world,camera,view,t,mode,prepared);return saved.result;
  }
  return {render,stats,clear};
 }

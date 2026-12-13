@@ -57,6 +57,14 @@ jobs:
         run: |
           set -o pipefail
           python experiments/natural-render.browser.py audit/fixture.json --seconds 5 --zoom .53 --profile | tee audit/profile.jsonl
+      - name: Compare retained and direct frame paths
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --retention-sweep | tee audit/retention-sweep.jsonl
+      - name: Profile composition separately
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --seconds 5 --zoom .53 --retention-sweep --profile | tee audit/retention-profile.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

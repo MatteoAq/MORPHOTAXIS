@@ -58,6 +58,15 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
    if(damage>=.08){const membrane=new Path2D();lobe(membrane,q,1.025,t);ctx.strokeStyle=rgb([242,139,112],damage*.85);ctx.lineWidth=2/zoom;ctx.stroke(membrane)}
   }
  }
+ // Connections between organisms are transient ecological relations, not tissue bonds.
+ for(const q of g.values()){const p=q.p;
+  if(p.filterPulse>.01&&visible(q,q.rx+30/zoom)){ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.angle);ctx.strokeStyle=rgb([151,209,187],p.filterPulse*.65);ctx.lineWidth=1.2/zoom;ctx.beginPath();for(let i=0;i<8;i++){const a=i*TAU/8+t*.45,co=Math.cos(a),si=Math.sin(a),k=1.07+(1-p.filterPulse)*.18;ctx.moveTo(co*q.rx,si*q.ry);ctx.quadraticCurveTo(co*q.rx*k-si*5/zoom,si*q.ry*k+co*5/zoom,co*q.rx*(k+.12),si*q.ry*(k+.12))}ctx.stroke();ctx.restore()}
+  const parasite=p.host!=null,other=parasite?g.get(p.host):p.partner!=null&&p.id<p.partner?g.get(p.partner):null;if(!other||(!visible(q,q.rx)&&!visible(other,other.rx)))continue;
+  const a=other,b=q,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<.001)continue;
+  const nx=-dy/d,ny=dx/d,mx=(a.x+b.x)/2+nx*Math.min(12,d*.12),my=(a.y+b.y)/2+ny*Math.min(12,d*.12);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=parasite?'#bc8ad4c0':'#d0ca8db0';ctx.lineWidth=1.7/zoom;ctx.stroke();
+  const phase=(t*.9+p.id*.13)%1,u=!parasite&&p.partnerFlow<0?1-phase:phase,v=1-u;ctx.beginPath();ctx.arc(v*v*a.x+2*u*v*mx+u*u*b.x,v*v*a.y+2*u*v*my+u*u*b.y,2/zoom,0,TAU);ctx.fillStyle=parasite?'#e1b4ef':'#e5e0b1';ctx.fill();
+ }
  ctx.restore();
  return {patches:g.size,visible:[...groups.values()].reduce((s,q)=>s+q.parts.length,0),links:[...groups.values()].reduce((s,q)=>s+q.edges.length,0),membranes:groups.size*2};
 }

@@ -50,14 +50,20 @@ jobs:
         run: |
           set -o pipefail
           python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
-      - name: Diagnose tissue cache invalidation during natural tracking
+      - name: Verify flow-aware cache decisions against fresh browser frames
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --cache-reasons --profile | tee audit/cache-natural.jsonl
-      - name: Diagnose tissue cache invalidation during camera motion
+          python experiments/flow_cache_candidate.py /tmp/flow-cache-candidate.js
+          node --check /tmp/flow-cache-candidate.js
+          python experiments/flow-cache.browser.test.py /tmp/flow-cache-candidate.js | tee audit/flow-cache-parity.json
+      - name: Compare flow-aware cache during natural tracking (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --motion pan --cache-reasons --profile | tee audit/cache-pan.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/flow-cache-candidate.js --seconds 8 --zoom .53 | tee audit/flow-cache-abba.jsonl
+      - name: Compare flow-aware cache during camera motion (ABBA)
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/flow-cache-candidate.js --seconds 8 --zoom .53 --motion pan | tee audit/flow-cache-pan-abba.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

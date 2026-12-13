@@ -16,7 +16,7 @@ const macro=()=>live.stage==="tissue", organisms=()=>macro()?world.patches:world
 const own=()=>organisms().filter(c=>c.team===1&&biomass(c)>0), core=()=>own()[0];
 function screen(x,y){return {x:(x-view.w/2)/zoom+cam.x,y:(y-view.h/2)/zoom+cam.y}}
 function toast(s){$("message").textContent=s;$("message").classList.add("show");toastUntil=performance.now()+1500}
-function reset(){$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";live=LiveTransition.createLiveWorld(Date.now()>>>0);world=live.current;cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ";updateHUD()}
+function reset(){tissueLayer.clear();$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";live=LiveTransition.createLiveWorld(Date.now()>>>0);world=live.current;cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ";updateHUD()}
 $("start").onclick=reset;$("restart").onclick=reset;
 function toggle(){if(!playing||dead)return;paused=!paused;$("pause").textContent=paused?"▶":"Ⅱ"}
 $("pause").onclick=toggle;
@@ -35,6 +35,7 @@ addEventListener("keyup",e=>keys.delete(e.code));addEventListener("blur",()=>{ke
 function input(){if(macro())return {};let c=core();if(!c)return {};let x=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),y=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));return x||y?{target:{x:c.x+x*100,y:c.y+y*100}}:pointer.down?{target:screen(pointer.x,pointer.y)}:{target:{x:c.x,y:c.y}}}
 function rgba(hex,a){return hex+Math.round(a*255).toString(16).padStart(2,"0")}
 function mixedColor(v){const base=[162,198,184],pal=[[161,206,113],[231,154,118],[133,185,218]],sum=v.reduce((a,b)=>a+b,0),strength=Math.min(.92,sum*.85);return "#"+base.map((n,i)=>Math.round(n*(1-strength)+strength*pal.reduce((s,p,j)=>s+p[i]*v[j],0)/Math.max(sum,.001)).toString(16).padStart(2,"0")).join("")}
+const tissueLayer=TissueRender.createTissueLayer(()=>document.createElement("canvas"));
 const tissueColors=["#add58a","#83c6d6","#d5a78c","#d6cb91"];
 function render(t){
  ctx.setTransform(view.dpr,0,0,view.dpr,0,0);visualWater(t);
@@ -44,7 +45,7 @@ function render(t){
  let x0=cam.x-view.w/zoom/2-100,x1=cam.x+view.w/zoom/2+100,y0=cam.y-view.h/zoom/2-100,y1=cam.y+view.h/zoom/2+100;const visible=c=>c.x>x0&&c.x<x1&&c.y>y0&&c.y<y1;
  visualFood(t,visible);
  for(let s of world.signals){let col=signalColors[s.type],radius=s.radius||650;if(Math.abs(s.x-cam.x)>view.w/zoom/2+radius+45/zoom||Math.abs(s.y-cam.y)>view.h/zoom/2+radius+45/zoom)continue;let g=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,radius);g.addColorStop(0,rgba(col,s.life/18*.13));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.fillRect(s.x-radius,s.y-radius,radius*2,radius*2);ctx.strokeStyle=rgba(col,s.life/18*.65);ctx.lineWidth=1.2/zoom;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(s.x,s.y,12+i*9+(t*9)%9,0,Math.PI*2);ctx.stroke()}if(s.type>=2){ctx.strokeStyle=rgba(col,s.life/18*.25);ctx.setLineDash([4/zoom,8/zoom]);ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}ctx.fillStyle=col;ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);ctx.fill()}
- if(macro()){ctx.restore();TissueRender.renderTissues(ctx,world,{x:cam.x,y:cam.y,zoom},view,t,tissueView);visualVignette();return}
+ if(macro()){ctx.restore();tissueLayer.render(ctx,world,{x:cam.x,y:cam.y,zoom},view,t,tissueView);visualVignette();return}
  const byId=new Map(world.cells.map(c=>[c.id,c]));
  if(tissueView){for(const region of world.regions){if(region.team!==1||region.members.length<2)continue;
   const col=tissueColors[region.role];for(const id of region.members){const c=byId.get(id);if(!c||!visible(c))continue;const radius=world.r(c)*1.6;

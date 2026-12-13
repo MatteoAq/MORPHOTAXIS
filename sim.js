@@ -185,7 +185,7 @@ function createWorld(seed=42){
  function solarGrowth(c,dt,light){
   if(light<.25||c.traits[0]<.35||c.m>=180)return;
   // Convert surplus energy into biomass; no free growth in darkness.
-  const surplus=Math.max(0,c.energy-c.m*1.65),amount=Math.min(180-c.m,surplus/8,dt*light*c.traits[0]*(.65+c.tissue[0]*.85));
+  const surplus=Math.max(0,c.energy-c.m*1.65),amount=Math.min(180-c.m,surplus/8,dt*light*c.traits[0]*(1.1+c.tissue[0]*1.2));
   c.energy-=amount*8;c.m+=amount;c.solarCredit+=amount;
   if(c.team===1)stats.solarGrowth+=amount;
  }
@@ -267,7 +267,7 @@ function createWorld(seed=42){
    else {
     let best=null,score=0;
     for(const p of nutrients(c,340)){if(p.mass<=0)continue;const d2=(p.x-c.x)**2+(p.y-c.y)**2;if(d2>115600)continue;let d=Math.sqrt(d2);let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
-    if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-c.chemical[1]*.65));
+    if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-c.chemical[1]*.65)*(1-.75*illumination(c)*c.traits[0]));
     else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
     for(const o of nearby(c,200)){
      if(o===c||o.m<=0||o.team===c.team)continue;const d=dist(c,o);if(d>200)continue;
@@ -280,7 +280,7 @@ function createWorld(seed=42){
      for(const q of signals){if(q.type>=2)continue;let d=dist(c,q);if(d<650)steer(q.x,q.y,(q.type===0?2.3:-2.7)*q.life/18*(1-d/750))}
      ax+=c.relay[0]*2.1;ay+=c.relay[1]*2.1;
     }
-    if(c.traits[0]>.4&&c.energy<c.m*1.8){let l=lights.reduce((a,b)=>dist(c,a)<dist(c,b)?a:b);steer(l.x,l.y,c.traits[0]*.85)}
+    if(c.traits[0]>.28){let l=lights.reduce((a,b)=>dist(c,a)/a.r<dist(c,b)/b.r?a:b);steer(l.x,l.y,c.traits[0]*(.8+1.6*illumination(c))*(1-.6*c.chemical[0]))}
    }
    for(const l of adj.get(c.id)||[]){let other=byId.get(l.a===c.id?l.b:l.a);
     if(other&&other.m>0){let d=dist(c,other),rest=(r(c)+r(other))*(l.rest||1.04);if(d>rest)steer(other.x,other.y,Math.min(2.4,(d-rest)/40));}}
@@ -294,7 +294,7 @@ function createWorld(seed=42){
    physiology(c,dt,light,Math.hypot(c.vx,c.vy));
    ecologyTraits(c,dt,light,Math.hypot(c.vx,c.vy));
    specialize(c,dt,light,threat);
-   c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(5.5+3*c.roles[0]+2*c.tissue[0])-(.43+c.m*.009)*(1-.75*c.resting)-Math.hypot(c.vx,c.vy)*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15-.28*c.chemical[0]-.48*c.chemical[1]-.12*c.chemical[2]));
+   c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0])-(.43+c.m*.009)*(1-.75*c.resting)-Math.hypot(c.vx,c.vy)*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15-.28*c.chemical[0]-.48*c.chemical[1]-.12*c.chemical[2]));
    if(c.team===1){stats.travel+=Math.hypot(c.vx,c.vy)*dt;stats.light+=light*dt}
    if(c.energy<0){c.energy=0;c.m=Math.max(0,c.m-dt*.48)}
    solarGrowth(c,dt,light);
@@ -322,7 +322,7 @@ function createWorld(seed=42){
    else if(c.m>57&&c.energy>45&&c.cd<=0){
     // Mature colonies reproduce locally; solitary player cells retain manual division.
     const enabled=c.team!==1||own.length>=3;
-    if(enabled&&c.degree<3&&cells.length<MAX_CELLS){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]+ .13*c.tissue[3]+.45*c.chemical[2]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
+    if(enabled&&c.energy>=c.m*1.15&&c.degree<3&&cells.length<MAX_CELLS){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]+ .13*c.tissue[3]+.45*c.chemical[2]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
    }else c.growth=Math.max(0,c.growth-dt*.1);
   }
   for(let i=cells.length-1;i>=0;i--)if(cells[i].m<=0){const record=lineages.get(cells[i].id);if(record)record.dead=time;cells.splice(i,1)}

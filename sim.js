@@ -5,7 +5,7 @@ function createWorld(seed=42){
  const W=2600,H=1800,MAX_CELLS=600; let id=0;
  const cells=[],food=[],signals=[],links=[];
  const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,light:0,travel:0,signal:0,transport:0,bonds:0,ruptures:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,relay:0,autoBirths:0,solarGrowth:0,regionalTransport:0,chemicalActivity:[0,0,0]};
- let time=0,nextCensus=0,nextTopology=0;let regions=[];const lineages=new Map(),history=[];
+ let time=0,nextCensus=0,nextTopology=0;let regions=[],colonyEstablished=false;const lineages=new Map(),history=[];
  const lights=[{x:500,y:420,r:480},{x:2050,y:1250,r:520},{x:1650,y:280,r:300},{x:1300,y:900,r:240}];
  function illumination(c){let best=0;for(const l of lights){const d2=(c.x-l.x)**2+(c.y-l.y)**2;if(d2<l.r*l.r)best=Math.max(best,1-Math.sqrt(d2)/l.r)}return best}
  function cell(x,y,team=0,m=22,traits=[.12,.12,.12],energy=32){
@@ -60,7 +60,7 @@ function createWorld(seed=42){
   const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
   n.traits=n.traits.map((v,i)=>v*.8+n.genome[i]*.2);n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
   Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});links.push({a:c.id,b:n.id,flow:0,rest:1.04,strain:0,stress:0});
-  if(c.team===1)stats.divisions++; return n;
+  if(c.team===1){stats.divisions++;if(cells.filter(p=>p.team===1&&p.m>=4).length>=3)colonyEstablished=true} return n;
  }
  function fuse(a,b){
   if(a===b||a.team!==b.team||a.cd>0||b.cd>0||dist(a,b)>r(a)+r(b)+7||a.m+b.m>180)return false;
@@ -70,7 +70,7 @@ function createWorld(seed=42){
   a.traits=a.traits.map((v,i)=>(v*a.m+b.traits[i]*b.m)/mass);
   a.adapt=a.adapt.map((v,i)=>(v*a.m+b.adapt[i]*b.m)/mass);a.roles=a.roles.map((v,i)=>(v*a.m+b.roles[i]*b.m)/mass);a.niche=a.niche.map((v,i)=>(v*a.m+b.niche[i]*b.m)/mass);a.experience=a.experience.map((v,i)=>(v*a.m+b.experience[i]*b.m)/mass);a.genome=a.genome.map((v,i)=>(v*a.m+b.genome[i]*b.m)/mass);a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.tissue=a.tissue.map((v,i)=>(v*a.m+b.tissue[i]*b.m)/mass);a.solarCredit+=b.solarCredit;a.host=0;a.partner=0;a.m=mass;a.energy+=b.energy;a.cd=5;b.m=0;
   for(const l of links){if(l.a===b.id)l.a=a.id;if(l.b===b.id)l.b=a.id}
-  if(a.team===1)stats.fusions++;return true;
+  if(a.team===1){stats.fusions++;if(cells.filter(p=>p.team===1&&p.m>=4).length<3)colonyEstablished=false}return true;
  }
  function physiology(c,dt,light,speed){
   const k=1-Math.exp(-dt/22);
@@ -256,6 +256,7 @@ function createWorld(seed=42){
   for(const q of signals)q.life-=dt;
   for(let i=signals.length-1;i>=0;i--)if(signals[i].life<=0)signals.splice(i,1);
   const own=cells.filter(c=>c.team===1&&c.m>0), core=own[0];
+  if(own.length>=3)colonyEstablished=true;
   relaySignals(dt);
   const nearby=spatial(cells),nutrients=spatial(food),byId=new Map(cells.map(c=>[c.id,c])),adj=new Map();
   for(const l of links){for(const id of [l.a,l.b]){if(!adj.has(id))adj.set(id,[]);adj.get(id).push(l)}}
@@ -321,7 +322,7 @@ function createWorld(seed=42){
    if(c.m<4){if(c.m>0)pellet(c.x,c.y,1,Math.max(1,c.m));c.m=0}
    else if(c.m>57&&c.energy>45&&c.cd<=0){
     // Mature colonies reproduce locally; solitary player cells retain manual division.
-    const enabled=c.team!==1||own.length>=3;
+    const enabled=c.team!==1||colonyEstablished;
     if(enabled&&c.energy>=c.m*1.15&&c.degree<3&&cells.length<MAX_CELLS){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]+ .13*c.tissue[3]+.45*c.chemical[2]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
    }else c.growth=Math.max(0,c.growth-dt*.1);
   }
@@ -341,6 +342,6 @@ function createWorld(seed=42){
  for(let i=0;i<60;i++){let x,y;do{x=rand()*W;y=rand()*H}while((x-W/2)**2+(y-H/2)**2<210**2);cell(x,y,2+i%8,12+rand()*30,[rand()*.5,rand()*.45,rand()*.4],35);}
  for(let i=0;i<650;i++)pellet();
  for(let i=0;i<48;i++)pellet(W/2+(rand()-.5)*330,H/2+(rand()-.5)*330,i%3);
- return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get time(){return time}};
+ return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get colonyEstablished(){return colonyEstablished},get time(){return time}};
 }
 if(typeof module!=='undefined')module.exports={createWorld};

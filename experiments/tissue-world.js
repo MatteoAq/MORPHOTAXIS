@@ -137,6 +137,51 @@ function createOrganPhysiology(patches,edges,organs,enabled=true){
  }
  return {rebuild,step,stats};
 }
+// A mechanical region shares its internal constraint cadence. External contacts
+// and all edges that join different regions remain at the normal physics rate.
+function createOrganMechanics(patches,edges,organs,enabled=true){
+ const stats={groups:0,covered:0,internalLinks:0,fineSolves:0,regionalSolves:0,skippedSolves:0,fallbacks:0};
+ let groups=[],fine=[],edgeCount=-1,patchCount=-1,scales=[],edgeRefs=[];
+ const scale=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
+ function solve(e,dt,regional=false){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0)return;const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy);if(d<.001)return;
+  const rest=e.rest*(scales[e.a]+scales[e.b])*.5,correction=clamp((d-rest)*dt*3,-rest*.05,rest*.05),total=a.mass+b.mass;
+  a.x+=dx/d*correction*b.mass/total;a.y+=dy/d*correction*b.mass/total;b.x-=dx/d*correction*a.mass/total;b.y-=dy/d*correction*a.mass/total;
+  if(regional)stats.regionalSolves++;else stats.fineSolves++;
+ }
+ function snapshot(g){const root=patches[g.ids[0]];for(let i=0;i<g.ids.length;i++){const p=patches[g.ids[i]],v=g.pose[i];v.x=p.x-root.x;v.y=p.y-root.y;v.m=p.mass;} }
+ function safe(g){const root=patches[g.ids[0]];if(root.mass<=0)return false;
+  for(let i=0;i<g.ids.length;i++){const p=patches[g.ids[i]],v=g.pose[i];if(p.mass<=0||p.role!==g.role||p.damage>.08||p.threat>.08||p.chemical[0]>.05||p.chemical[1]>.05||p.chemical[2]>.05||Math.abs(p.vx-root.vx)>4||Math.abs(p.vy-root.vy)>4||Math.abs(p.x-root.x-v.x)>1.2||Math.abs(p.y-root.y-v.y)>1.2||Math.abs(p.mass-v.m)>v.m*.035)return false;}
+  return true;
+ }
+ function relaxed(g){for(const e of g.links){const a=patches[e.a],b=patches[e.b],rest=e.rest*(scale(a)+scale(b))*.5;if(Math.abs(distance(a,b)-rest)>Math.max(.8,rest*.045))return false}return true}
+ function flush(g){if(g.clock>0){for(const e of g.links)solve(e,g.clock,true);g.clock=0;snapshot(g)}}
+ function rebuild(){
+  for(const p of patches)scales[p.id]=scale(p);
+  // Rebuild only from the current topology; no delayed action on removed bonds.
+  const live=new Set(edges);for(const g of groups){g.links=g.links.filter(e=>live.has(e));flush(g)}
+  groups=[];fine=[];edgeCount=edges.length;patchCount=patches.length;edgeRefs=edges.slice();stats.groups=stats.covered=stats.internalLinks=0;
+  if(!enabled||patches.length<24){fine=edges.slice();return}
+  const owners=new Int32Array(patches.length).fill(-1);
+  for(const organ of organs){if(organ.members.length<6)continue;const tiles=new Map();for(const id of organ.members){const p=patches[id];if(p.mass<=0)continue;const key=Math.floor(p.x/170)+':'+Math.floor(p.y/170);let q=tiles.get(key);if(!q){q=[];tiles.set(key,q)}q.push(id)}
+   for(const ids of tiles.values()){if(ids.length<6)continue;const g={ids,role:organ.role,links:[],pose:ids.map(()=>({x:0,y:0,m:0})),clock:0,active:false};const n=groups.length;groups.push(g);for(const id of ids)owners[id]=n;snapshot(g)}
+  }
+  for(const e of edges){const n=owners[e.a];if(n>=0&&n===owners[e.b])groups[n].links.push(e);else fine.push(e)}
+  groups=groups.filter(g=>{g.active=g.links.length>=5&&safe(g)&&relaxed(g);if(!g.active)fine.push(...g.links);return g.active});
+  stats.groups=groups.length;stats.covered=groups.reduce((s,g)=>s+g.ids.length,0);stats.internalLinks=groups.reduce((s,g)=>s+g.links.length,0);
+ }
+ function step(dt){
+  for(const p of patches)scales[p.id]=scale(p);
+  if(!enabled||patches.length<24){for(const e of edges)solve(e,dt);return}
+  if(edges.length!==edgeCount||patches.length!==patchCount||edges.some((e,i)=>e!==edgeRefs[i]))rebuild();
+  if(!groups.length){for(const e of edges)solve(e,dt);return}
+  for(const e of fine)solve(e,dt);
+  for(const g of groups){g.clock+=dt;if(!g.active||!safe(g)){if(g.active)stats.fallbacks++;g.active=false;flush(g);continue}
+   if(g.clock>=.066666666-1e-9){flush(g);if(!relaxed(g)){g.active=false;stats.fallbacks++}}
+   else stats.skippedSolves+=g.links.length;
+  }
+ }
+ return {rebuild,step,stats};
+}
 function createTissueWorld(model,environment={}){
  const W=environment.W||2600,H=environment.H||1800;
  const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[0,0,0,0,0,0,0]).slice(),host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
@@ -147,10 +192,12 @@ function createTissueWorld(model,environment={}){
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
  const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0};
- const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0};
+ const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0,contactRebuilds:0,contactReuse:0,contactCandidates:0};
+ let contactCache=null;const contactShapes=[];
  const MAX_PATCHES=600;
  const organs=[];let nextOrgans=time+.5;
  const organTransport=createOrganTransport(patches,edges,organs,environment.organTransport!==false);
+ const organMechanics=environment.organMechanics===true?createOrganMechanics(patches,edges,organs):null;
  const organMetabolism=createOrganMetabolism(patches,organs,lights,environment.organMetabolism!==false);
  const organPhysiology=createOrganPhysiology(patches,edges,organs,environment.organPhysiology!==false);
  const radius=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
@@ -183,7 +230,7 @@ function createTissueWorld(model,environment={}){
    const id=Math.min(...q);for(const n of q)patches[n].organ=id;
    organs.push({id,team:p.team,role:p.role,members:q,mass,energy,x:x/mass,y:y/mass});
   }
-  organTransport.rebuild();organMetabolism.rebuild();organPhysiology.rebuild();
+  organTransport.rebuild();organMetabolism.rebuild();organPhysiology.rebuild();if(organMechanics)organMechanics.rebuild();
  }
  function differentiate(dt){organPhysiology.step(dt)}
  function transport(dt){organTransport.step(dt)}
@@ -228,7 +275,7 @@ function createTissueWorld(model,environment={}){
  // may overlap to form a continuous tissue; unrelated organisms resist overlap.
  function contactGeometry(p){
   const r=4.1*Math.sqrt(p.mass),ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2),rx=r*Math.sqrt(ratio),ry=r/Math.sqrt(ratio),co=Math.cos(p.angle||0),si=Math.sin(p.angle||0);
-  return {p,rx,ry,co,si,hx:Math.hypot(rx*co,ry*si)*1.04,hy:Math.hypot(rx*si,ry*co)*1.04};
+  const g=contactShapes[p.id]||(contactShapes[p.id]={});g.p=p;g.rx=rx;g.ry=ry;g.co=co;g.si=si;g.hx=Math.hypot(rx*co,ry*si)*1.04;g.hy=Math.hypot(rx*si,ry*co)*1.04;return g;
  }
  function support(g,x,y){return Math.hypot(g.rx*(g.co*x+g.si*y),g.ry*(g.co*y-g.si*x))}
  function confine(g){const p=g.p,hx=Math.min(W/2,g.hx),hy=Math.min(H/2,g.hy);p.x=clamp(p.x,hx,W-hx);p.y=clamp(p.y,hy,H-hy)}
@@ -303,19 +350,27 @@ function createTissueWorld(model,environment={}){
   for(const p of [a,b]){const scale=radius(p);p.rx=p.initialRx*scale;p.ry=p.initialRy*scale}
   combatStats.bites++;combatStats.consumed+=amount;if(a.team===1)combatStats.ownConsumed+=amount;if(b.team===1)combatStats.ownLost+=amount;if(b.mass<=0)combatStats.kills++;
  }
- function resolveContacts(dt){
-  const list=patches.filter(p=>p.mass>0).map(contactGeometry),linked=new Set();
-  for(const e of edges)if(patches[e.a].mass>0&&patches[e.b].mass>0)linked.add(Math.min(e.a,e.b)*MAX_PATCHES+Math.max(e.a,e.b));
-  const cellSize=110,cols=Math.ceil(W/cellSize)+1,rows=Math.ceil(H/cellSize)+1;
-  for(let pass=0;pass<2;pass++){
-   const grid=new Array(cols*rows);let maxPenetration=0;
-   for(const g of list){confine(g);const p=g.p;g.x0=Math.max(0,Math.floor((p.x-g.hx*1.10)/cellSize));g.x1=Math.min(cols-1,Math.floor((p.x+g.hx*1.10)/cellSize));g.y0=Math.max(0,Math.floor((p.y-g.hy*1.10)/cellSize));g.y1=Math.min(rows-1,Math.floor((p.y+g.hy*1.10)/cellSize));
-    for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++){const k=x+y*cols;(grid[k]||(grid[k]=[])).push(g)}
+ // Conservative contact envelopes are shared across physics passes. Reuse the
+ // candidate graph only while every active tissue is inside its old envelope.
+ function contactPairs(list,cellSize,cols,rows){
+  const pad=8;let valid=contactCache&&contactCache.count===list.length;
+  for(const g of list){const p=g.p;if(valid){const old=contactCache.bounds[p.id];if(!old||p.x-g.hx*1.10<old.x0||p.x+g.hx*1.10>old.x1||p.y-g.hy*1.10<old.y0||p.y+g.hy*1.10>old.y1)valid=false}}
+  if(valid){physicsStats.contactReuse++;physicsStats.contactCandidates+=contactCache.pairs.length;return contactCache.pairs}
+  const grid=new Array(cols*rows),bounds=[],pairs=[];
+  for(const g of list){const p=g.p,b={x0:p.x-g.hx*1.10-pad,x1:p.x+g.hx*1.10+pad,y0:p.y-g.hy*1.10-pad,y1:p.y+g.hy*1.10+pad};bounds[p.id]=b;
+   g.x0=Math.max(0,Math.floor(b.x0/cellSize));g.x1=Math.min(cols-1,Math.floor(b.x1/cellSize));g.y0=Math.max(0,Math.floor(b.y0/cellSize));g.y1=Math.min(rows-1,Math.floor(b.y1/cellSize));
+   for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++){const k=x+y*cols;(grid[k]||(grid[k]=[])).push(g)}
+  }
+  for(let k=0;k<grid.length;k++){const bucket=grid[k];if(!bucket)continue;const gx=k%cols,gy=Math.floor(k/cols);
+   for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++){const a=bucket[i],b=bucket[j];if(gx!==Math.max(a.x0,b.x0)||gy!==Math.max(a.y0,b.y0))continue;
+    const A=bounds[a.p.id],B=bounds[b.p.id];if(A.x0>B.x1||A.x1<B.x0||A.y0>B.y1||A.y1<B.y0)continue;pairs.push([a,b]);
    }
-   for(let k=0;k<grid.length;k++){const bucket=grid[k];if(!bucket)continue;const gx=k%cols,gy=Math.floor(k/cols);
-    for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++){
-     const a=bucket[i],b=bucket[j],A=a.p,B=b.p;if(gx!==Math.max(a.x0,b.x0)||gy!==Math.max(a.y0,b.y0))continue;
-     const dx=B.x-A.x,dy=B.y-A.y;if(A.mass<=0||B.mass<=0||Math.abs(dx)>=(a.hx+b.hx)*1.10||Math.abs(dy)>=(a.hy+b.hy)*1.10)continue;
+  }
+  contactCache={count:list.length,bounds,pairs};physicsStats.contactRebuilds++;physicsStats.contactCandidates+=pairs.length;
+  return pairs;
+ }
+ function resolvePair(a,b,dt,pass,linked){const A=a.p,B=b.p;
+     const dx=B.x-A.x,dy=B.y-A.y;if(A.mass<=0||B.mass<=0||Math.abs(dx)>=(a.hx+b.hx)*1.10||Math.abs(dy)>=(a.hy+b.hy)*1.10)return 0;
      const d=Math.hypot(dx,dy),factor=linked.has(Math.min(A.id,B.id)*MAX_PATCHES+Math.max(A.id,B.id))?.68:1.04;
      let nx=d>1e-8?dx/d:Math.cos(A.id*2.39996+B.id),ny=d>1e-8?dy/d:Math.sin(A.id*2.39996+B.id);
      let depth=(support(a,nx,ny)+support(b,nx,ny))*factor-d;
@@ -324,13 +379,32 @@ function createTissueWorld(model,environment={}){
       if(touching)for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){if(Math.abs(dx*x+dy*y)>(support(a,x,y)+support(b,x,y))*1.10){touching=false;break}}
       if(touching){if(canHunt(A,B))bite(A,B,dt);else if(canHunt(B,A))bite(B,A,dt);else ecologicalContact(A,B,dt)}
      }
-     if(depth<=.15||A.mass<=0||B.mass<=0)continue;
+     if(depth<=.15||A.mass<=0||B.mass<=0)return 0;
      // Principal directions reduce false contact between elongated tissues.
      for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){const projection=dx*x+dy*y,overlap=(support(a,x,y)+support(b,x,y))*factor-Math.abs(projection);if(overlap<depth){depth=overlap;nx=projection<0?-x:x;ny=projection<0?-y:y}if(depth<=.15)break}
-     if(depth<=.15)continue;maxPenetration=Math.max(maxPenetration,depth);
+     if(depth<=.15)return 0;
      const wa=B.mass/(A.mass+B.mass),wb=1-wa,correction=Math.min(24,(depth-.15)*.82);
      A.x-=nx*correction*wa;A.y-=ny*correction*wa;B.x+=nx*correction*wb;B.y+=ny*correction*wb;
      const approach=(B.vx-A.vx)*nx+(B.vy-A.vy)*ny;if(approach<0){const impulse=-approach*.85;A.vx-=nx*impulse*wa;A.vy-=ny*impulse*wa;B.vx+=nx*impulse*wb;B.vy+=ny*impulse*wb}
+  return depth;
+ }
+ function resolveContacts(dt){
+  const list=patches.filter(p=>p.mass>0).map(contactGeometry),linked=new Set();
+  for(const e of edges)if(patches[e.a].mass>0&&patches[e.b].mass>0)linked.add(Math.min(e.a,e.b)*MAX_PATCHES+Math.max(e.a,e.b));
+  const cellSize=110,cols=Math.ceil(W/cellSize)+1,rows=Math.ceil(H/cellSize)+1;
+  for(let pass=0;pass<2;pass++){
+   let maxPenetration=0;
+   for(const g of list)confine(g);
+   if(environment.contactCache!==false&&patches.length>=24){
+    const pairs=contactPairs(list,cellSize,cols,rows);
+    for(const [a,b] of pairs)maxPenetration=Math.max(maxPenetration,resolvePair(a,b,dt,pass,linked));
+   }else{
+    const grid=new Array(cols*rows);
+    for(const g of list){const p=g.p;g.x0=Math.max(0,Math.floor((p.x-g.hx*1.10)/cellSize));g.x1=Math.min(cols-1,Math.floor((p.x+g.hx*1.10)/cellSize));g.y0=Math.max(0,Math.floor((p.y-g.hy*1.10)/cellSize));g.y1=Math.min(rows-1,Math.floor((p.y+g.hy*1.10)/cellSize));
+     for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++){const k=x+y*cols;(grid[k]||(grid[k]=[])).push(g)}
+    }
+    for(let k=0;k<grid.length;k++){const bucket=grid[k];if(!bucket)continue;const gx=k%cols,gy=Math.floor(k/cols);
+     for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++){const a=bucket[i],b=bucket[j];if(gx!==Math.max(a.x0,b.x0)||gy!==Math.max(a.y0,b.y0))continue;maxPenetration=Math.max(maxPenetration,resolvePair(a,b,dt,pass,linked))}
     }
    }
    for(const g of list)confine(g);if(maxPenetration<.5)break;
@@ -382,10 +456,12 @@ function createTissueWorld(model,environment={}){
    p.count*=p.mass/previousMass;
    const scale=radius(p);p.rx=p.initialRx*scale;p.ry=p.initialRy*scale;
   }
+  if(organMechanics)organMechanics.step(dt);else {
   // Cohesion constraints act on tissue connections rather than cell pairs.
   for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<.001)continue;
    const rest=e.rest*(radius(a)+radius(b))*.5,correction=clamp((d-rest)*dt*3,-rest*.05,rest*.05),total=a.mass+b.mass;
    a.x+=dx/d*correction*b.mass/total;a.y+=dy/d*correction*b.mass/total;b.x-=dx/d*correction*a.mass/total;b.y-=dy/d*correction*a.mass/total;
+  }
   }
   for(const p of patches){p.x=clamp(p.x,0,W);p.y=clamp(p.y,0,H)}
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
@@ -395,7 +471,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
-const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
+const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

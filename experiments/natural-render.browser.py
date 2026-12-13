@@ -100,11 +100,11 @@ with sync_playwright() as p:
         if args.motion == 'pan':
             # Exercise the same rendering and simulation with repeatable camera motion.
             # Drive the camera during the frame callback using simulated time, not FPS.
-            pg.evaluate("""()=>{
+            pg.evaluate("""baseZoom=>{
               const original=render,origin=world.time;
               render=function(t){const u=t-origin;cam.x=world.W/2+Math.sin(u*2.7)*230;cam.y=world.H/2+Math.cos(u*2.1)*140;
-                zoom=.53*(1+.12*Math.sin(u*3.1));return original(t)};
-            }""")
+                zoom=baseZoom*(1+.12*Math.sin(u*3.1));return original(t)};
+            }""", args.zoom)
         if args.cache_reasons:
             pg.evaluate('window.__cacheReasons={}')
         pg.evaluate('paused=false')

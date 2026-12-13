@@ -89,6 +89,7 @@ function createWorld(seed=42){
   c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
   c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
   c.resting=slow*hungry*c.niche[3];
+  if(light>.4&&c.traits[0]>.24)c.traits[0]=clamp(c.traits[0]+dt*.006*light*(1-c.traits[0]),0,1);
   if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
  }
  function filterFeed(c,dt,query=null){
@@ -182,7 +183,7 @@ function createWorld(seed=42){
  function solarGrowth(c,dt,light){
   if(light<.25||c.traits[0]<.35||c.m>=180)return;
   // Convert surplus energy into biomass; no free growth in darkness.
-  const surplus=Math.max(0,c.energy-c.m*1.65),amount=Math.min(180-c.m,surplus/8,dt*light*c.traits[0]*(1.1+c.tissue[0]*1.2));
+  const surplus=Math.max(0,c.energy-c.m*1.65),amount=Math.min(180-c.m,surplus/8,dt*light*c.traits[0]*(1.6+c.tissue[0]*1.5));
   c.energy-=amount*8;c.m+=amount;c.solarCredit+=amount;
   if(c.team===1)stats.solarGrowth+=amount;
  }
@@ -272,7 +273,7 @@ function createWorld(seed=42){
      if(o.m>c.m*1.15&&o.traits[1]>.22)threat=Math.max(threat,1-d/200);
      if(o.m>c.m*1.45&&c.niche[1]>.15&&c.traits[1]>.22)steer(o.x,o.y,1.3*c.niche[1]);
      else if(o.m>c.m*1.35&&o.traits[1]>.22)steer(o.x,o.y,-1.7*(1+c.chemical[1]*.65));
-     else if(c.traits[1]>.34&&c.m>o.m*1.25)steer(o.x,o.y,1.5*c.traits[1]);
+     else if(c.traits[1]>.34&&c.m>o.m*1.25&&c.energy<c.m*1.95)steer(o.x,o.y,1.5*c.traits[1]*(1-c.energy/(c.m*2.7)));
     }
     if(c.team===1){
      for(const q of signals){if(q.type>=2)continue;let d=dist(c,q);if(d<650)steer(q.x,q.y,(q.type===0?2.3:-2.7)*q.life/18*(1-d/750))}
@@ -306,9 +307,9 @@ function createWorld(seed=42){
    let dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||.01,over=r(a)+r(b)-d;
    if(over<=0)continue;
    let big=a.m>b.m?a:b,small=big===a?b:a;
-   if(big.team!==small.team&&big.m>small.m*1.3&&big.traits[1]>.27){
+   if(big.team!==small.team&&big.m>small.m*1.3&&big.traits[1]>.27&&big.energy<big.m*2.35){
     let bite=Math.min(small.m,dt*(1.6+big.traits[1]*6+big.roles[1]*3)*(1-small.traits[2]*.42-small.roles[2]*.22-small.tissue[2]*.22)*(1-.45*small.chemical[1]));
-    const consumed=bite*(small.host===big.id?.55:1);small.m-=consumed;small.damage=1;big.experience[1]=clamp(big.experience[1]+bite*.008,0,1);big.m=Math.min(180,big.m+consumed*.65);big.energy=Math.min(big.m*2.7,big.energy+consumed*3);
+    const consumed=bite*(small.host===big.id?.55:1)*(.35+.65*(1-big.energy/(big.m*2.7)));small.m-=consumed;small.damage=1;big.experience[1]=clamp(big.experience[1]+bite*.008,0,1);big.m=Math.min(180,big.m+consumed*.65);big.energy=Math.min(big.m*2.7,big.energy+consumed*3);
     big.traits[1]=clamp(big.traits[1]+bite*.009,0,1);
     if(small.m<4){if(big.team===1)stats.kills++;small.m=0}
    }
@@ -329,7 +330,7 @@ function createWorld(seed=42){
   mechanics(dt);
   network(dt,contacts);
   if(time>=nextTopology){topology();functionalRegions();nextTopology=time+.25;}
-  const replenish=Math.min(45,Math.max(0,(560-food.length)*.13));
+  const replenish=Math.min(55,Math.max(0,(Math.min(850,560+cells.length*.65)-food.length)*.13));
   for(let n=replenish*dt;n>0;n--){if(rand()<Math.min(1,n))renew()}
   for(const c of cells){c.x=clamp(c.x,r(c),W-r(c));c.y=clamp(c.y,r(c),H-r(c))}
   // No spontaneous replacement of extinct populations. Local reproduction drives competition.

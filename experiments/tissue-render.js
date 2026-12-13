@@ -38,25 +38,56 @@ function drawRelations(ctx,g,visible,zoom,t){
 }
 // Vector boundary extraction from a bounded geometric occupancy grid. The grid
 // is transient geometry, never a bitmap or texture drawn to the screen.
-function organContour(parts,bonds,zoom){
- const cell=clamp(3/zoom,1.2,12);
+function organContour(parts,bonds,zoom,previous=null){
+ if(!parts.length)return null;
+ const cell=clamp(3/zoom,1.2,12),block=32,quant=cell/4,snap=v=>Math.round(v/quant)*quant;
+ if(previous&&previous.cell!==cell)previous=null;
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
- for(const q of parts){minX=Math.min(minX,q.x-q.rx*1.1);maxX=Math.max(maxX,q.x+q.rx*1.1);minY=Math.min(minY,q.y-q.rx*1.1);maxY=Math.max(maxY,q.y+q.rx*1.1)}
- const ox=Math.floor(minX/cell)*cell-cell,oy=Math.floor(minY/cell)*cell-cell,nx=Math.ceil((maxX-ox)/cell)+2,ny=Math.ceil((maxY-oy)/cell)+2;
- if(nx*ny>300000)return null;
- const mask=new Uint8Array(nx*ny);
- function paint(x0,y0,x1,y1,inside){for(let j=Math.max(1,Math.floor((y0-oy)/cell));j<Math.min(ny-1,Math.ceil((y1-oy)/cell));j++)for(let i=Math.max(1,Math.floor((x0-ox)/cell));i<Math.min(nx-1,Math.ceil((x1-ox)/cell));i++)if(inside(ox+(i+.5)*cell,oy+(j+.5)*cell))mask[i+j*nx]=1}
- for(const q of parts){const co=Math.cos(q.angle),si=Math.sin(q.angle);paint(q.x-q.rx,q.y-q.rx,q.x+q.rx,q.y+q.rx,(x,y)=>{const dx=x-q.x,dy=y-q.y;return ((dx*co+dy*si)/q.rx)**2+((dy*co-dx*si)/q.ry)**2<=1})}
- for(const {a,b} of bonds){const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;if(d2<1e-6)continue;const width=Math.min(a.ry,b.ry,Math.sqrt(d2)*.55)*.76;paint(Math.min(a.x,b.x)-width,Math.min(a.y,b.y)-width,Math.max(a.x,b.x)+width,Math.max(a.y,b.y)+width,(x,y)=>{const u=((x-a.x)*dx+(y-a.y)*dy)/d2;return u>=0&&u<=1&&((x-a.x-u*dx)**2+(y-a.y-u*dy)**2)<=width*width})}
- // Directed cell sides; trace closed loops, retaining holes and disconnected lobes.
- const stride=nx+1,next=new Map();function edge(a,b){let q=next.get(a);if(!q){q=[];next.set(a,q)}q.push(b)}
- for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])edge(a,b);if(!mask[k+1])edge(b,c);if(!mask[k+nx])edge(c,d);if(!mask[k-1])edge(d,a)}
- const path=new Path2D();let vertices=0;
- while(next.size){const first=next.keys().next().value,loop=[first];let a=first;do{const q=next.get(a);if(!q||!q.length)break;const b=q.pop();if(!q.length)next.delete(a);a=b;loop.push(a)}while(a!==first);if(a!==first||loop.length<5)continue;loop.pop();
-  const v=loop.filter((p,i)=>{const prev=loop[(i+loop.length-1)%loop.length],n=loop[(i+1)%loop.length];return p-prev!==n-p}).map(p=>[ox+(p%stride)*cell,oy+Math.floor(p/stride)*cell]);if(v.length<3)continue;
-  vertices+=v.length;const smooth=v.map((p,i)=>{const a=v[(i+v.length-1)%v.length],b=v[(i+1)%v.length];const d1=Math.hypot(p[0]-a[0],p[1]-a[1]),d2=Math.hypot(b[0]-p[0],b[1]-p[1]),k1=Math.min(.22,cell*.65/Math.max(cell,d1)),k2=Math.min(.22,cell*.65/Math.max(cell,d2));return [p[0]+(a[0]-p[0])*k1+(b[0]-p[0])*k2,p[1]+(a[1]-p[1])*k1+(b[1]-p[1])*k2]});const prev=smooth[smooth.length-1];path.moveTo((prev[0]+smooth[0][0])/2,(prev[1]+smooth[0][1])/2);for(let i=0;i<smooth.length;i++){const a=smooth[i],b=smooth[(i+1)%smooth.length];path.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}path.closePath();
+ const shapes=new Map(),primitives=new Map();
+ function add(p,x0,y0,x1,y1){p.x0=Math.floor(x0/cell-.5);p.y0=Math.floor(y0/cell-.5);p.x1=Math.ceil(x1/cell-.5);p.y1=Math.ceil(y1/cell-.5);primitives.set(p.key,p)}
+ for(const q of parts){minX=Math.min(minX,q.x-q.rx*1.1);maxX=Math.max(maxX,q.x+q.rx*1.1);minY=Math.min(minY,q.y-q.rx*1.1);maxY=Math.max(maxY,q.y+q.rx*1.1);
+  const x=snap(q.x),y=snap(q.y),rx=Math.max(quant,snap(q.rx)),ry=Math.max(quant,snap(q.ry)),angle=Math.round(q.angle/.025)*.025,key=q.p.id,old=previous?.primitives.get(key);
+  if(old&&old.x===x&&old.y===y&&old.rx===rx&&old.ry===ry&&old.angle===angle){shapes.set(key,old);primitives.set(key,old);continue}
+  const co=Math.cos(angle),si=Math.sin(angle),xx=1/(rx*rx),yy=1/(ry*ry),p={key,x,y,rx,ry,angle,A:co*co*xx+si*si*yy,B:2*co*si*(xx-yy),C:si*si*xx+co*co*yy};shapes.set(key,p);add(p,x-rx,y-rx,x+rx,y+rx);
  }
- return {path,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY};
+ for(const {a,b} of bonds){const A=shapes.get(a.p.id),B=shapes.get(b.p.id),key='b'+a.p.id+':'+b.p.id,old=previous?.primitives.get(key);if(old&&old.a===A&&old.b===B){primitives.set(key,old);continue}const dx=B.x-A.x,dy=B.y-A.y,d2=dx*dx+dy*dy;if(d2<1e-6)continue;const width=Math.min(A.ry,B.ry,Math.sqrt(d2)*.55)*.76;
+  add({key,a:A,b:B,x:A.x,y:A.y,dx,dy,d2,w:width*Math.sqrt(d2)},Math.min(A.x,B.x)-width,Math.min(A.y,B.y)-width,Math.max(A.x,B.x)+width,Math.max(A.y,B.y)+width);
+ }
+ // Align the temporary field to a world lattice so small bounds changes do
+ // not invalidate unrelated regions. All contour edges are traced together.
+ const ix=Math.floor((minX/cell-2)/block)*block,iy=Math.floor((minY/cell-2)/block)*block,nx=Math.ceil((maxX/cell+3-ix)/block)*block,ny=Math.ceil((maxY/cell+3-iy)/block)*block;if(nx*ny>360000)return null;
+ const cols=nx/block,rows=ny/block,dirty=new Uint8Array(cols*rows);let rebuilt=0;
+ let mask;
+ const same=previous&&previous.cell===cell&&previous.ix===ix&&previous.iy===iy&&previous.nx===nx&&previous.ny===ny;
+ function invalidate(p){if(!p)return;const x0=Math.max(0,Math.floor((p.x0-ix)/block)),x1=Math.min(cols-1,Math.floor((p.x1-ix)/block)),y0=Math.max(0,Math.floor((p.y0-iy)/block)),y1=Math.min(rows-1,Math.floor((p.y1-iy)/block));for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const k=i+j*cols;if(!dirty[k]){dirty[k]=1;rebuilt++}}}
+ if(same){for(const [k,p] of primitives){const old=previous.primitives.get(k);if(old!==p){invalidate(old);invalidate(p)}}for(const [k,p] of previous.primitives)if(!primitives.has(k))invalidate(p)}else rebuilt=dirty.length;
+ const full=!same||rebuilt>dirty.length*.6;
+ if(full){mask=new Uint8Array(nx*ny);rebuilt=dirty.length}else{mask=previous.mask.slice();for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)if(dirty[i+j*cols])for(let y=j*block;y<(j+1)*block;y++)mask.fill(0,y*nx+i*block,y*nx+(i+1)*block)}
+ function paint(p){const y0=Math.max(1,p.y0-iy),y1=Math.min(ny-2,p.y1-iy);for(let y=y0;y<=y1;y++){
+  const dy=(iy+y+.5)*cell-p.y;let lo,hi;
+  if(p.A){const B=p.B*dy,D=B*B-4*p.A*(p.C*dy*dy-1);if(D<0)continue;const root=Math.sqrt(D);lo=(-B-root)/(2*p.A);hi=(-B+root)/(2*p.A)}
+  else{lo=-Infinity;hi=Infinity;const d=p.dx, e=p.dy,b=dy*e,c=dy*d;
+   if(Math.abs(d)<1e-10){if(b<0||b>p.d2)continue}else{const l=-b/d,h=(p.d2-b)/d;lo=Math.min(l,h);hi=Math.max(l,h)}
+   if(Math.abs(e)<1e-10){if(Math.abs(c)>p.w)continue}else{const l=(c-p.w)/e,h=(c+p.w)/e;lo=Math.max(lo,Math.min(l,h));hi=Math.min(hi,Math.max(l,h))}if(lo>hi)continue;
+  }
+  const l=Math.max(1,Math.ceil((p.x+lo)/cell-ix-.5-1e-9)),h=Math.min(nx-2,Math.floor((p.x+hi)/cell-ix-.5+1e-9));if(l>h)continue;
+  if(full)mask.fill(1,y*nx+l,y*nx+h+1);else{const row=Math.floor(y/block)*cols;for(let i=Math.floor(l/block);i<=Math.floor(h/block);i++)if(dirty[row+i])mask.fill(1,y*nx+Math.max(l,i*block),y*nx+Math.min(h+1,(i+1)*block))}
+ }}
+ if(rebuilt)for(const p of primitives.values())paint(p);
+ const reused=dirty.length-rebuilt;
+ // Join all local occupancy blocks before tracing. Internal block edges do
+ // not enter the path. Packed directed edges avoid allocating an object per side.
+ const stride=nx+1,edges=new Uint8Array(stride*(ny+1)),starts=[];
+ function mark(v,bit){if(!edges[v])starts.push(v);edges[v]|=bit}
+ for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
+ const path=new Path2D();let vertices=0;
+ for(const first of starts)while(edges[first]){let a=first,last=0,firstDir=0,closed=false;const turns=[];
+  do{const bits=edges[a],dir=bits&1?1:bits&2?2:bits&8?8:bits&4?4:0;if(!dir)break;if(!firstDir)firstDir=dir;if(dir!==last)turns.push(a);last=dir;edges[a]&=~dir;a+=dir===1?1:dir===2?stride:dir===4?-1:-stride;if(a===first){closed=true;break}}while(true);
+  if(!closed)continue;if(last===firstDir)turns.shift();if(turns.length<3)continue;
+  const v=turns.map(p=>[(ix+p%stride)*cell,(iy+Math.floor(p/stride))*cell]);vertices+=v.length;
+  const smooth=v.map((p,i)=>{const a=v[(i+v.length-1)%v.length],b=v[(i+1)%v.length],d1=Math.hypot(p[0]-a[0],p[1]-a[1]),d2=Math.hypot(b[0]-p[0],b[1]-p[1]),k1=Math.min(.22,cell*.65/Math.max(cell,d1)),k2=Math.min(.22,cell*.65/Math.max(cell,d2));return [p[0]+(a[0]-p[0])*k1+(b[0]-p[0])*k2,p[1]+(a[1]-p[1])*k1+(b[1]-p[1])*k2]});const prev=smooth[smooth.length-1];path.moveTo((prev[0]+smooth[0][0])/2,(prev[1]+smooth[0][1])/2);for(let i=0;i<smooth.length;i++){const a=smooth[i],b=smooth[(i+1)%smooth.length];path.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}path.closePath();
+ }
+ return {path,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives},rebuilt,reused};
 }
 function drawOrganLabels(ctx,world,g,camera,viewport){
  const {x,y,zoom}=camera,{w,h}=viewport;
@@ -122,7 +153,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
  let cache=overviewCache.get(world);if(!cache){cache=new Map();overviewCache.set(world,cache)}const used=new Set();
  let regions=0,detail=0,organelleCount=0,batches=0;for(const [team,a] of [...teams].sort((a,b)=>(a[0]===1)-(b[0]===1))){
   function outline(key,parts,bonds){if(!parts.length)return null;used.add(key);let c=cache.get(key);const changed=!c||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
-   if(changed){let v=organContour(parts,bonds,zoom);if(!v){const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
+   if(changed){let v=organContour(parts,bonds,zoom,c?.field);if(!v){const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
   }
   const shape=outline('team'+team,a.parts,a.bonds);if(!shape)continue;ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),base=team===1?[23,61,58]:[32,50,55],strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));const grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(c.map(v=>Math.min(255,v+15))));grad.addColorStop(.55,rgb(c));grad.addColorStop(1,rgb(c.map(v=>Math.round(v*.65))));ctx.fillStyle=grad;ctx.fill(q.path)}

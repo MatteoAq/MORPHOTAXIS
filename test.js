@@ -159,3 +159,28 @@ hormones.network(.05);assert.ok(linked.energy>30,"growth demand draws energy eve
 assert.ok(Math.abs(local.energy+linked.energy-beforeEnergy)<1e-8,"growth demand conserves energy");
 assert.ok(ecology.cells.every(c=>c.chemical.every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded chemical channels");
 console.log("PASS: localized functional signals, defense response, signal decay and directed energy transfer");
+
+const recovery=createWorld(13);recovery.cells.splice(1);recovery.food.splice(0);
+const survivor=recovery.cells[0];survivor.x=1300;survivor.y=900;survivor.m=100;survivor.energy=250;
+const lostA=recovery.cell(1340,900,1,22),lostB=recovery.cell(1260,900,1,22);
+recovery.step(1/60);
+assert.equal(recovery.colonyEstablished,true);
+lostA.m=0;lostB.m=0;recovery.step(1/60);
+survivor.growth=.999;recovery.step(.05);
+assert.equal(recovery.stats.autoBirths,1,"surviving cell restores established colony");
+const recovered=recovery.cells.find(c=>c!==survivor&&c.team===1);
+assert.ok(recovered);survivor.cd=recovered.cd=0;recovered.x=survivor.x;recovered.y=survivor.y;
+assert.ok(recovery.fuse(survivor,recovered),"intentional fusion");
+assert.equal(recovery.colonyEstablished,false,"deliberate fusion returns to solitary growth");
+const natural=createWorld(42);let established=false,peak=1;
+for(let i=0;i<180*30;i++){
+ const members=natural.cells.filter(c=>c.team===1);if(!members.length)break;
+ const c=members[0];if(members.length>=3)established=true;
+ if(!established&&i%15===0){const ready=members.filter(c=>c.m>=39&&c.energy>=c.m*1.7&&c.cd<=0&&c.degree<3).sort((a,b)=>b.m-a.m)[0];if(ready)natural.split(ready)}
+ let best=null,score=-1;
+ for(const p of natural.food){if(p.mass<=0)continue;const d=Math.hypot(p.x-c.x,p.y-c.y),v=p.mass*(p.type===0?2:1)/(d+25);if(v>score){best=p;score=v}}
+ if(members.length>=3&&i%120===0){const center={x:members.reduce((a,b)=>a+b.x,0)/members.length,y:members.reduce((a,b)=>a+b.y,0)/members.length};const light=natural.lights.reduce((a,b)=>Math.hypot(a.x-center.x,a.y-center.y)<Math.hypot(b.x-center.x,b.y-center.y)?a:b);natural.signals.splice(0);natural.mark(light.x,light.y,0);natural.mark(light.x,light.y,4)}
+ natural.step(1/30,best?{target:best}:{});peak=Math.max(peak,members.length);
+}
+assert.ok(established&&natural.time>=179&&natural.stats.autoBirths>0&&natural.cells.filter(c=>c.team===1).length>=3,"normal start reaches self-reproducing colony");
+console.log("PASS: colony recovery, deliberate solitary return, natural 180-second progression (peak "+peak+")");

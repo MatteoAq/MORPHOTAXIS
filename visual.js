@@ -95,3 +95,15 @@ function visualEffects(t){
   ctx.restore();
  }
 }
+
+// Raster backing surfaces are private framebuffers, generated exclusively from vector gradients.
+// They do not contain image assets and are rebuilt at the exact output resolution.
+let vignetteBuffer=null,vignetteKey="";
+function visualVignette(){
+ const w=cv.width,h=cv.height,key=w+":"+h+":"+view.dpr;
+ if(key!==vignetteKey||!vignetteBuffer){
+  vignetteBuffer=document.createElement("canvas");vignetteBuffer.width=w;vignetteBuffer.height=h;const c=vignetteBuffer.getContext("2d");c.setTransform(view.dpr,0,0,view.dpr,0,0);
+  const g=c.createRadialGradient(view.w/2,view.h/2,Math.min(view.w,view.h)*.24,view.w/2,view.h/2,Math.hypot(view.w,view.h)*.58);g.addColorStop(0,"#07161700");g.addColorStop(1,"#041010a0");c.fillStyle=g;c.fillRect(0,0,view.w,view.h);vignetteKey=key;
+ }
+ ctx.drawImage(vignetteBuffer,0,0,view.w,view.h);
+}

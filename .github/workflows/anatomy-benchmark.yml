@@ -37,6 +37,7 @@ jobs:
           mkdir -p audit
           git show d1a39ee169444dc8d53b381fa5a839b6694815d7:experiments/tissue-render.js > /tmp/anatomy-before.js
           git show cb60b62878cade9d84ed6c8bde988df2845030f3:experiments/tissue-render.js > /tmp/geometry-before.js
+          git show a031d72e0a102e1642b18d95cca7690bd5d55af0:experiments/tissue-render.js > /tmp/policy-before.js
           node experiments/natural-render-fixture.js audit/fixture.json 43 240 | tee audit/fixture.log
           node experiments/anatomy-lod.test.js audit/fixture.json /tmp/anatomy-before.js | tee audit/geometry.json
           node experiments/single-contour-parity.test.js /tmp/anatomy-before.js | tee audit/single-contours.json
@@ -52,19 +53,15 @@ jobs:
       - name: Measure live frame loop (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/geometry-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/policy-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
       - name: Profile live frame stages separately
         run: |
           set -o pipefail
           python experiments/natural-render.browser.py audit/fixture.json --seconds 5 --zoom .53 --profile | tee audit/profile.jsonl
-      - name: Compare adaptive fallback policies during natural tracking
+      - name: Measure live frame loop during camera movement (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --policy-sweep | tee audit/policy-natural.jsonl
-      - name: Compare adaptive fallback policies during camera movement
-        run: |
-          set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --seconds 8 --zoom .53 --policy-sweep --motion pan | tee audit/policy-pan.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/policy-before.js --seconds 8 --zoom .53 --motion pan | tee audit/policy-pan-abba.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

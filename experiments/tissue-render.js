@@ -175,17 +175,39 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
 // Retain the native-resolution, procedurally drawn membrane layer while its
 // projection is stable. This is a private framebuffer, not an image asset.
 function createTissueLayer(makeCanvas){
- let saved=null,surface=null;const stats={rebuilds:0,reuses:0};
+ let saved=null,surface=null;const stats={rebuilds:0,reuses:0,translated:0};
  const pad=48;
+ // Capture only the body geometry that the padded layer actually renders.
+ // Long bridges can enter the view even when both endpoint membranes are outside.
+ function scope(world,camera,w,h){
+  const {x,y,zoom}=camera,g=new Map(),parts=new Map(),edges=[];
+  const visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
+  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(visible(q,q.rx*1.2))parts.set(p.id,p)}
+  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;
+   const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,Math.hypot(a.x-b.x,a.y-b.y)/2+Math.max(a.rx,b.rx)))continue;
+   edges.push(e);parts.set(a.p.id,a.p);parts.set(b.p.id,b.p);
+  }return {parts,edges};
+ }
+ function snapshot(world,camera,w,h){const current=scope(world,camera,w,h);return {parts:new Map([...current.parts].map(([id,p])=>[id,{id,team:p.team,role:p.role,organ:p.organ,mass:p.mass,x:p.x,y:p.y,rx:p.rx,ry:p.ry,angle:p.angle||0,energy:p.energy/p.mass,traits:p.traits.slice()}])),edges:current.edges.map(e=>({a:e.a,b:e.b,count:e.count}))}}
  function canReuse(world,camera,view,t,mode){
-  if(!saved||saved.world!==world||saved.mode!==mode||saved.w!==view.w||saved.h!==view.h||saved.dpr!==(view.dpr||1)||t<saved.time||t-saved.time>.16||saved.parts.length!==world.patches.length||saved.edges.length!==world.edges.length)return false;
-  const z=camera.zoom,scale=z/saved.zoom,dx=(saved.x-camera.x)*z,dy=(saved.y-camera.y)*z;
-  if(Math.abs(scale-1)>.035||Math.abs(dx)+view.w/2>(view.w/2+pad)*scale||Math.abs(dy)+view.h/2>(view.h/2+pad)*scale)return false;
-  for(let i=0;i<world.patches.length;i++){const p=world.patches[i],q=saved.parts[i];if(p.id!==q.id||p.team!==q.team||p.role!==q.role||p.organ!==q.organ||(p.mass>0)!==q.alive)return false;if(p.mass<=0)continue;
-   if(Math.abs(p.x-q.x)*z>1.2||Math.abs(p.y-q.y)*z>1.2||Math.abs(Math.sqrt(p.mass)-Math.sqrt(q.mass))*4.1*z>.85||Math.abs(p.rx-q.rx)*z>.85||Math.abs(p.ry-q.ry)*z>.85||Math.abs((p.angle||0)-q.angle)>.06||Math.abs(p.energy/p.mass-q.energy)>.06||p.traits.some((v,j)=>Math.abs(v-q.traits[j])>.035))return false;
+  if(!saved||saved.world!==world||saved.mode!==mode||saved.w!==view.w||saved.h!==view.h||saved.dpr!==(view.dpr||1)||t<saved.time||t-saved.time>.16)return null;
+  const z=camera.zoom,scale=z/saved.zoom;if(Math.abs(scale-1)>.035)return null;
+  // Estimate common translation from the previously rendered tissue, not the
+  // camera. Residual deformation and changed visible topology still invalidate.
+  let tx=0,ty=0,mass=0;
+  for(const p of world.patches){const q=saved.parts.get(p.id);if(!q||p.mass<=0)continue;const m=Math.min(p.mass,q.mass);tx+=(p.x-q.x)*m;ty+=(p.y-q.y)*m;mass+=m}
+  if(mass){tx/=mass;ty/=mass}
+  function valid(tx,ty){const dx=(saved.x+tx-camera.x)*z,dy=(saved.y+ty-camera.y)*z;
+   if(Math.abs(dx)+view.w/2>(view.w/2+pad)*scale||Math.abs(dy)+view.h/2>(view.h/2+pad)*scale)return null;
+   const current=scope(world,{x:saved.x+tx,y:saved.y+ty,zoom:saved.zoom},view.w+2*pad,view.h+2*pad);
+   if(current.parts.size!==saved.parts.size||current.edges.length!==saved.edges.length)return null;
+   for(const [id,p] of current.parts){const q=saved.parts.get(id);if(!q||p.team!==q.team||p.role!==q.role||p.organ!==q.organ)return null;
+    if(Math.abs(p.x-q.x-tx)*z>1.2||Math.abs(p.y-q.y-ty)*z>1.2||Math.abs(Math.sqrt(p.mass)-Math.sqrt(q.mass))*4.1*z>.85||Math.abs(p.rx-q.rx)*z>.85||Math.abs(p.ry-q.ry)*z>.85||Math.abs((p.angle||0)-q.angle)>.06||Math.abs(p.energy/p.mass-q.energy)>.06||p.traits.some((v,j)=>Math.abs(v-q.traits[j])>.035))return null;
+   }
+   for(let i=0;i<current.edges.length;i++){const e=current.edges[i],q=saved.edges[i];if(e.a!==q.a||e.b!==q.b||e.count!==q.count)return null}
+   return {tx,ty};
   }
-  for(let i=0;i<world.edges.length;i++){const e=world.edges[i],q=saved.edges[i];if(e.a!==q.a||e.b!==q.b||e.count!==q.count)return false}
-  return true;
+  return valid(tx,ty)||(Math.abs(tx)+Math.abs(ty)>1e-8?valid(0,0):null);
  }
  function drawEffects(ctx,world,camera,view,t,mode){
   const {x,y,zoom}=camera,{w,h}=view,g=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
@@ -199,12 +221,13 @@ function createTissueLayer(makeCanvas){
  }
  function render(ctx,world,camera,view,t,mode=false){
   if(!world.organs||world.patches.length<80||(view.w+2*pad)*(view.h+2*pad)*(view.dpr||1)**2>16000000){saved=null;surface=null;return renderTissues(ctx,world,camera,view,t,mode)}
-  if(!canReuse(world,camera,view,t,mode)){
+  let offset=canReuse(world,camera,view,t,mode);
+  if(!offset){
    if(!surface)surface=makeCanvas();const w=view.w+pad*2,h=view.h+pad*2,dpr=view.dpr||1,sw=Math.ceil(w*dpr),sh=Math.ceil(h*dpr);if(surface.width!==sw||surface.height!==sh){surface.width=sw;surface.height=sh}const c=surface.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
    const result=renderOrganOverview(c,world,camera,{w,h},t,mode,true);
-   saved={world,mode,time:t,x:camera.x,y:camera.y,zoom:camera.zoom,w:view.w,h:view.h,dpr,result,parts:world.patches.map(p=>({id:p.id,team:p.team,role:p.role,organ:p.organ,alive:p.mass>0,mass:p.mass,x:p.x,y:p.y,rx:p.rx,ry:p.ry,angle:p.angle||0,energy:p.mass>0?p.energy/p.mass:0,traits:p.traits.slice()})),edges:world.edges.map(e=>({a:e.a,b:e.b,count:e.count}))};stats.rebuilds++;
-  }else stats.reuses++;
-  const scale=camera.zoom/saved.zoom,dx=(saved.x-camera.x)*camera.zoom,dy=(saved.y-camera.y)*camera.zoom,w=(view.w+2*pad)*scale,h=(view.h+2*pad)*scale;
+   saved={world,mode,time:t,x:camera.x,y:camera.y,zoom:camera.zoom,w:view.w,h:view.h,dpr,result,...snapshot(world,camera,w,h)};stats.rebuilds++;offset={tx:0,ty:0};
+  }else {stats.reuses++;if(Math.abs(offset.tx)+Math.abs(offset.ty)>.05)stats.translated++}
+  const scale=camera.zoom/saved.zoom,dx=(saved.x+offset.tx-camera.x)*camera.zoom,dy=(saved.y+offset.ty-camera.y)*camera.zoom,w=(view.w+2*pad)*scale,h=(view.h+2*pad)*scale;
   ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);drawEffects(ctx,world,camera,view,t,mode);return saved.result;
  }
  return {render,stats,clear(){saved=null;surface=null}};

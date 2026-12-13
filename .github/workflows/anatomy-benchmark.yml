@@ -50,18 +50,21 @@ jobs:
         run: |
           set -o pipefail
           python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
-      - name: Measure live frame loop (ABBA)
+      - name: Verify isolated cropped composition at native and high DPI
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/policy-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
-      - name: Profile live frame stages separately
+          python experiments/composite_candidate.py /tmp/cropped-composite.js
+          for dpr in 1 2; do
+            python experiments/shared-geometry.browser.test.py audit/fixture.json experiments/tissue-render.js --candidate /tmp/cropped-composite.js --dpr "$dpr" | tee "audit/composite-parity-dpr$dpr.json"
+          done
+      - name: Compare cropped compositor during natural tracking (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --seconds 5 --zoom .53 --profile | tee audit/profile.jsonl
-      - name: Measure live frame loop during camera movement (ABBA)
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/cropped-composite.js --seconds 8 --zoom .53 --screenshot audit/candidate-overview.png | tee audit/composite-abba.jsonl
+      - name: Compare cropped compositor during camera motion (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/policy-before.js --seconds 8 --zoom .53 --motion pan | tee audit/policy-pan-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/cropped-composite.js --seconds 8 --zoom .53 --motion pan | tee audit/composite-pan-abba.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

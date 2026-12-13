@@ -55,3 +55,25 @@ assert.ok(!graph.links.includes(link)&&graph.stats.ruptures>0,"persistent tensio
 assert.ok(graph.topology().filter(g=>g.team===1).length>1,"rupture splits tissue");
 assert.ok(ecology.cells.every(c=>c.degree<=3&&Number.isFinite(c.load)),"bounded degree and finite load");
 console.log("PASS: recursive topology, elastic correction, stress rupture and component separation");
+
+const niche=createWorld(12);niche.cells.splice(1);niche.food.splice(0);
+const sedentary=niche.cells[0];sedentary.energy=8;
+for(let i=0;i<1200;i++)niche.ecologyTraits(sedentary,1/30,0,0);
+assert.ok(sedentary.niche[0]>.3&&sedentary.niche[3]>.3,"stationary hunger generates filtration and quiescence");
+niche.food.push({x:sedentary.x+40,y:sedentary.y,type:0,mass:3});
+for(let i=0;i<120;i++)niche.filterFeed(sedentary,1/30);
+assert.ok(niche.stats.filtered>0,"feeding at a distance");
+const parasite=createWorld(51);parasite.cells.splice(1);parasite.food.splice(0);
+const tiny=parasite.cells[0];tiny.m=15;tiny.energy=3;tiny.traits[1]=.5;
+const host=parasite.cell(tiny.x+44,tiny.y,2,70,[.1,.1,.1],130);
+for(let i=0;i<1200;i++){parasite.relations(1/30);parasite.ecologyTraits(tiny,1/30,0,0)}
+assert.ok(parasite.stats.stolen>0&&tiny.energy>3&&host.energy<130,"parasite learns from prolonged contact");
+assert.ok(Math.abs(tiny.energy+host.energy-133)<1e-6,"parasitic exchange conserves energy");
+const mutual=createWorld(52);mutual.cells.splice(1);mutual.food.splice(0);
+const green=mutual.cells[0];green.traits=[.8,.1,.1];green.energy=50;
+const mineral=mutual.cell(green.x+38,green.y,2,22,[.1,.1,.8],5);
+for(let i=0;i<1200;i++){mutual.relations(1/30);mutual.ecologyTraits(green,1/30,0,0);mutual.ecologyTraits(mineral,1/30,0,0)}
+assert.ok(mutual.stats.exchanged>0&&mineral.energy>5,"mutualism develops from complementary contact");
+assert.ok(Math.abs(green.energy+mineral.energy-55)<1e-6,"mutualistic exchange conserves energy");
+assert.ok(ecology.cells.every(c=>[...c.niche,...c.experience].every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded niche vector");
+console.log("PASS: filtration, quiescence, parasitism, mutualism, energy conservation");

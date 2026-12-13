@@ -32,9 +32,10 @@ function visualCell(c,t){
  const color=(l,a=1,s=sat)=>`hsla(${hue},${s}%,${l}%,${a})`;
  const co=Math.cos(heading),si=Math.sin(heading),phase=c.phase,osc=t*1.6-phase,outline=Math.min(1,scale/13),unit=scale<18?unit24:unit32;
  const shape=(a,f)=>1+outline*(.035*Math.sin(3*a+phase)+.028*Math.sin(5*a-osc)+.32*v[0]*(2*f*f-1)+.31*v[1]*Math.max(0,f)**4-.16*v[1]*Math.max(0,-f)**2+.115*v[2]*Math.cos(6*a+phase)+.12*n[0]*Math.cos(8*a+phase));
- const points=unit.map(([a,x,y])=>{const s=r*shape(a,x*co+y*si);return [x*s,y*s]});
+ let points;
+ const contour=()=>points||(points=unit.map(([a,x,y])=>{const s=r*shape(a,x*co+y*si);return [x*s,y*s]}));
  const globalContext=ctx;
- const membrane=(f=1,ctx=globalContext)=>{ctx.beginPath();const last=points[points.length-1],first=points[0];ctx.moveTo((last[0]+first[0])*f/2,(last[1]+first[1])*f/2);for(let j=0;j<points.length;j++){const [x,y]=points[j],next=points[(j+1)%points.length];ctx.quadraticCurveTo(x*f,y*f,(x+next[0])*f/2,(y+next[1])*f/2)}ctx.closePath()};
+ const membrane=(f=1,ctx=globalContext)=>{const points=contour();ctx.beginPath();const last=points[points.length-1],first=points[0];ctx.moveTo((last[0]+first[0])*f/2,(last[1]+first[1])*f/2);for(let j=0;j<points.length;j++){const [x,y]=points[j],next=points[(j+1)%points.length];ctx.quadraticCurveTo(x*f,y*f,(x+next[0])*f/2,(y+next[1])*f/2)}ctx.closePath()};
  ctx.save();ctx.translate(c.x,c.y);
  // The same membrane, radial lighting and nucleus at every readable zoom.
  if(scale<6){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=color(28);ctx.fill();ctx.strokeStyle=color(light,.85);ctx.lineWidth=.85/zoom;ctx.stroke();ctx.restore();return}
@@ -55,16 +56,18 @@ function visualCell(c,t){
  };
  if(ownCell||scale<18||visualDensity<15)drawBody(ctx);
  else {
-  const px=zoom*view.dpr,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
+  const px=Math.ceil(zoom*view.dpr*8)/8,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
+
   let cache=bodyCache.get(c.id);
   const distance=cache?Math.abs(Math.atan2(Math.sin(heading-cache.heading),Math.cos(heading-cache.heading))):Infinity;
   const drift=cache?Math.max(...v.map((x,i)=>Math.abs(x-cache.v[i])),Math.abs(n[0]-cache.n0)):Infinity;
   if(size>1024||bodyPixels-(cache?cache.size*cache.size:0)+size*size>BODY_PIXEL_BUDGET){drawBody(ctx)}else{
-  if(!cache||cache.size!==size||Math.abs(cache.px-px)>.015||Math.abs(cache.r-r)>.15||Math.abs(cache.detail-detail)>.05||distance>.15||drift>.018||t-cache.time>.10||t<cache.time){
-   if(!cache){const canvas=document.createElement("canvas");cache={canvas};bodyCache.set(c.id,cache)}
+  if(!cache||cache.size!==size||Math.abs(cache.px-px)>.015||Math.abs(cache.r-r)>.15||Math.abs(cache.detail-detail)>.05||distance>.15||drift>.018||t>cache.due||t<cache.time){
+   const fresh=!cache;
+   if(fresh){const canvas=document.createElement("canvas");cache={canvas,bc:canvas.getContext("2d")};bodyCache.set(c.id,cache)}
    const canvas=cache.canvas;if(cache.size!==size){bodyPixels+=size*size-(cache.size||0)**2;canvas.width=canvas.height=size}
-   const bc=canvas.getContext("2d");bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);bc.lineCap=ctx.lineCap;bc.lineJoin=ctx.lineJoin;drawBody(bc);
-   Object.assign(cache,{size,px,r,detail,heading,v:v.slice(),n0:n[0],time:t});
+   const bc=cache.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);bc.lineCap=ctx.lineCap;bc.lineJoin=ctx.lineJoin;drawBody(bc);
+   Object.assign(cache,{size,px,r,detail,heading,v:v.slice(),n0:n[0],due:t+(fresh?.015+.085*(c.id%17)/17:.1),time:t});
   }
   cache.seen=t;const d=cache.size/cache.px;ctx.drawImage(cache.canvas,-d/2,-d/2,d,d);
   }

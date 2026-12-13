@@ -444,7 +444,7 @@ function createTissueLayer(makeCanvas,options={}){
   let offset=canReuse(world,camera,view,t,mode,prepared);
   if(options.adaptiveDirect!==false){
    if(offset)streak=0;
-   else if(saved&&advanced&&++streak>=3){directRemaining=8;streak=0}
+   else if(saved&&advanced&&++streak>=3){directRemaining=4;streak=0}
    if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;
     ctx.save();ctx.translate(-pad,-pad);
     const result=renderOrganOverview(ctx,world,camera,{w:view.w+2*pad,h:view.h+2*pad,dpr:view.dpr||1},t,mode,true,options.gpu,prepared);

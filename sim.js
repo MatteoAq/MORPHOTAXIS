@@ -49,8 +49,9 @@ function createWorld(seed=42){
    if(score>bestScore){bestScore=score;best=theta}
   }return best;
  }
- function split(c,angle=growthAngle(c)){
+ function split(c,angle){
   if(c.m<39||c.energy<24||c.cd>0||neighbors(c).length>=3||cells.length>=MAX_CELLS)return null;
+  if(angle===undefined)angle=growthAngle(c);
   c.m*=.5;c.energy*=.5;c.cd=8;
   const d=r(c)*.85, n=cell(clamp(c.x+Math.cos(angle)*d*2,0,W),clamp(c.y+Math.sin(angle)*d*2,0,H),c.team,c.m,c.traits,c.energy);
   c.x=clamp(c.x-Math.cos(angle)*d,0,W);c.y=clamp(c.y-Math.sin(angle)*d,0,H);
@@ -101,7 +102,7 @@ function createWorld(seed=42){
   for(let i=0;i<food.length;i++){let p=food[i],d=dist(c,p);if(p.mass>0&&p.type!==2&&d<reach&&d<best){idx=i;best=d}}
   if(idx<0)return;
   const p=food[idx];let amount=Math.min(p.mass,.6+c.niche[0]*1.3);
-  consume(c,{type:p.type,mass:amount});p.mass-=amount;if(p.mass<.05)food.splice(idx,1);
+  consume(c,{type:p.type,mass:amount});p.mass-=amount;if(p.mass<.05){p.mass=0;food.splice(idx,1)}
   c.experience[0]=clamp(c.experience[0]+amount*.045,0,1);
   if(c.team===1)stats.filtered+=amount;
  }
@@ -282,7 +283,7 @@ function createWorld(seed=42){
    else if(c.m>57&&c.energy>45&&c.cd<=0){
     // Mature colonies reproduce locally; solitary player cells retain manual division.
     const enabled=c.team!==1||own.length>=3;
-    if(enabled){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
+    if(enabled&&c.degree<3&&cells.length<MAX_CELLS){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
    }else c.growth=Math.max(0,c.growth-dt*.1);
   }
   for(let i=cells.length-1;i>=0;i--)if(cells[i].m<=0){const record=lineages.get(cells[i].id);if(record)record.dead=time;cells.splice(i,1)}

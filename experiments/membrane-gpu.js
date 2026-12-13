@@ -26,8 +26,20 @@ function mesh(loops,zoom,dpr=1){
   for(let i=0;i<n;i++){const a=4*i,b=4*((i+1)%n);stroke.push(sides[a],sides[a+1],sides[a+2],sides[a+3],sides[b],sides[b+1],sides[b],sides[b+1],sides[a+2],sides[a+3],sides[b+2],sides[b+3])}
  }return {fill:new Float32Array(fill),stroke:new Float32Array(stroke)};
 }
+// Limit stencil clears and fragment work to the projected control-point
+// bounds. Quadratic curves lie inside their control polygon. A one-pixel
+// margin covers antialias samples and floating-point rounding.
+function projectedBounds(loops,camera,view){
+ const dpr=view.dpr||1,w=Math.ceil(view.w*dpr),h=Math.ceil(view.h*dpr),sx=w/view.w*camera.zoom,sy=h/view.h*camera.zoom;
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const loop of loops)for(let i=0;i<loop.length;i+=2){x0=Math.min(x0,loop[i]);x1=Math.max(x1,loop[i]);y0=Math.min(y0,loop[i+1]);y1=Math.max(y1,loop[i+1])}
+ if(!Number.isFinite(x0+y0+x1+y1))return null;
+ const clamp=(n,m)=>Math.max(0,Math.min(m,n));
+ const l=clamp(Math.floor(w/2+(x0-camera.x)*sx)-1,w),r=clamp(Math.ceil(w/2+(x1-camera.x)*sx)+1,w),b=clamp(Math.floor(h/2-(y1-camera.y)*sy)-1,h),t=clamp(Math.ceil(h/2-(y0-camera.y)*sy)+1,h);
+ return r>l&&t>b?{x:l,y:b,w:r-l,h:t-b}:null;
+}
 function createMembraneGPU(makeCanvas){
- let canvas,gl,program,buffer,loc,disabled=false,meshes=new WeakMap();const stats={frames:0,fallbacks:0,reason:null};
+ let canvas,gl,program,buffer,loc,disabled=false,meshes=new WeakMap();const stats={frames:0,fallbacks:0,reason:null,fillPasses:0,culledFills:0,stencilPixels:0,unboundedStencilPixels:0};
  function fail(reason){disabled=true;stats.reason=String(reason);stats.fallbacks++;return false}
  function init(){if(disabled)return false;if(gl)return !gl.isContextLost()||fail('context lost');try{
   canvas=makeCanvas();gl=canvas.getContext('webgl2',{alpha:true,antialias:true,stencil:true,depth:false,premultipliedAlpha:true,preserveDrawingBuffer:false,failIfMajorPerformanceCaveat:true});if(!gl)return fail('WebGL2 unavailable');
@@ -52,7 +64,7 @@ function createMembraneGPU(makeCanvas){
    function draw(v){if(!v.length)return;gl.bufferData(gl.ARRAY_BUFFER,v,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,v.length/2)}
    function data(q){let a=meshes.get(q.loops);if(!a||a.z!==z||a.dpr!==dpr){a={...mesh(q.loops,z,dpr),z,dpr};meshes.set(q.loops,a)}return a}
    function pigment(q,colors){const dx=q.x1-q.x0,dy=q.y1-q.y0,d=dx*dx+dy*dy||1;gl.uniform2f(loc.start,q.x0,q.y0);gl.uniform2f(loc.axis,dx/d,dy/d);for(let i=0;i<3;i++)gl.uniform3f(loc['c'+i],...colors[i].map(v=>v/255))}
-   function fill(q,colors){gl.enable(gl.STENCIL_TEST);gl.stencilMask(255);gl.clear(gl.STENCIL_BUFFER_BIT);gl.colorMask(false,false,false,false);gl.stencilFunc(gl.ALWAYS,0,255);gl.stencilOpSeparate(gl.FRONT,gl.KEEP,gl.KEEP,gl.INCR_WRAP);gl.stencilOpSeparate(gl.BACK,gl.KEEP,gl.KEEP,gl.DECR_WRAP);draw(data(q).fill);gl.colorMask(true,true,true,true);gl.stencilFunc(gl.NOTEQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);pigment(q,colors);draw(quad);gl.disable(gl.STENCIL_TEST)}
+   function fill(q,colors){const rect=projectedBounds(q.loops,camera,view);if(!rect){stats.culledFills++;return}stats.fillPasses++;stats.stencilPixels+=rect.w*rect.h;stats.unboundedStencilPixels+=w*h;gl.enable(gl.SCISSOR_TEST);gl.scissor(rect.x,rect.y,rect.w,rect.h);gl.enable(gl.STENCIL_TEST);gl.stencilMask(255);gl.clear(gl.STENCIL_BUFFER_BIT);gl.colorMask(false,false,false,false);gl.stencilFunc(gl.ALWAYS,0,255);gl.stencilOpSeparate(gl.FRONT,gl.KEEP,gl.KEEP,gl.INCR_WRAP);gl.stencilOpSeparate(gl.BACK,gl.KEEP,gl.KEEP,gl.DECR_WRAP);draw(data(q).fill);gl.colorMask(true,true,true,true);gl.stencilFunc(gl.NOTEQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);pigment(q,colors);draw(quad);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST)}
    fill(shape,[base,base,base]);for(const r of regions)fill(r.shape,r.colors);pigment(shape,[border,border,border]);draw(data(shape).stroke);
    if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)return fail('WebGL draw failed');
    // Composite only after the whole team succeeded; Canvas handles every
@@ -62,5 +74,5 @@ function createMembraneGPU(makeCanvas){
  }
  return {render,stats};
 }
-const api={flatten,mesh,createMembraneGPU};if(typeof module!=='undefined')module.exports=api;else root.MembraneGPU=api;
+const api={flatten,mesh,projectedBounds,createMembraneGPU};if(typeof module!=='undefined')module.exports=api;else root.MembraneGPU=api;
 })(typeof window==='undefined'?globalThis:window);

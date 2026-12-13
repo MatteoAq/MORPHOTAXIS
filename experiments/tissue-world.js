@@ -6,6 +6,66 @@
 "use strict";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// A bounded, multi-rate transport graph. Only compact connected regions are
+// coarsened; metabolism, movement and contact still use the original patches.
+function createOrganTransport(patches,edges,organs,enabled=true){
+ const stats={groups:0,nodes:0,boundaryLinks:0,fineLinks:0,internalLinks:0,fineSolves:0,coarseSolves:0,coarseTicks:0,fallbacks:0,internalSolves:0,portSolves:0};
+ let groups=[],nodes=[],fine=[],bridges=[],internal=[],elapsed=0,edgeCount=-1,patchCount=-1,invalid=false;
+ function flush(){
+  if(elapsed<=0)return;const current=new Set(edges);
+  const n=Math.max(1,Math.ceil(elapsed*60-1e-8)),dt=elapsed/n;
+  for(let i=0;i<n;i++){for(const {e} of internal)if(current.has(e))exact(e,dt);
+   for(const link of bridges)for(const {e} of link.edges)if(current.has(e))exact(e,dt)}
+  elapsed=0;
+ }
+ function rebuild(){
+  flush();groups=[];nodes=[];fine=[];bridges=[];internal=[];elapsed=0;invalid=false;edgeCount=edges.length;patchCount=patches.length;
+  const owner=new Int32Array(patches.length).fill(-1),adj=Array.from({length:patches.length},()=>[]);
+  for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass>0&&b.mass>0&&a.team===b.team&&a.role===b.role){adj[e.a].push(e.b);adj[e.b].push(e.a)}}
+  function node(ids,coarse){const id=nodes.length,n={id,ids,coarse};nodes.push(n);for(const i of ids)owner[i]=id;if(coarse)groups.push(n);return n}
+  if(enabled)for(const o of organs){if(o.members.length<6)continue;const allowed=new Set(o.members),seen=new Set();
+   for(const root of o.members){if(seen.has(root)||patches[root].mass<=0)continue;const q=[root],p=patches[root];seen.add(root);
+    for(let i=0;i<q.length;i++)for(const id of adj[q[i]]){if(q.length>=16||seen.has(id)||!allowed.has(id)||distance(p,patches[id])>230||Math.abs(p.energy/p.mass-patches[id].energy/patches[id].mass)>.16||Math.abs(p.chemical[2]-patches[id].chemical[2])>.10)continue;seen.add(id);q.push(id)}
+    if(q.length>=6)node(q,true);
+   }
+  }
+  for(const p of patches)if(p.mass>0&&owner[p.id]<0)node([p.id],false);
+  const map=new Map();
+  for(const e of edges){const ai=owner[e.a],bi=owner[e.b];if(ai<0||bi<0){e.flow=0;continue}const a=nodes[ai],b=nodes[bi];
+   if(!a.coarse&&!b.coarse){fine.push(e);continue}
+   if(a===b){internal.push({e});continue}
+   const lo=Math.min(ai,bi),hi=Math.max(ai,bi),key=lo*patches.length+hi;let link=map.get(key);if(!link){link={a:nodes[lo],b:nodes[hi],edges:[]};map.set(key,link);bridges.push(link)}link.edges.push({e,sign:ai===lo?1:-1});
+  }
+  stats.groups=groups.length;stats.nodes=nodes.length;stats.boundaryLinks=bridges.length;stats.fineLinks=fine.length;stats.internalLinks=internal.length;
+ }
+ function conductance(e){const a=patches[e.a],b=patches[e.b];return 3*(.5*e.conductance+.5*e.count*(1+3*Math.min(a.tissue[1],b.tissue[1])))/(1+Math.max(0,distance(a,b)/e.rest-1)*2)}
+ function potential(a,b){return a.energy/a.mass-b.energy/b.mass+.35*(b.chemical[2]*Math.min(1,a.energy/(a.mass*.6))-a.chemical[2]*Math.min(1,b.energy/(b.mass*.6)))}
+ function transfer(a,b,amount){return clamp(amount,-Math.min(b.energy,Math.max(0,a.mass*2.7-a.energy)),Math.min(a.energy,Math.max(0,b.mass*2.7-b.energy)))}
+ function exact(e,dt){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0){e.flow=0;return}const amount=transfer(a,b,potential(a,b)*dt*conductance(e));a.energy-=amount;b.energy+=amount;e.flow=amount/dt;stats.fineSolves++}
+ function unsafe(){return groups.some(n=>n.ids.some(id=>{const p=patches[id],r=patches[n.ids[0]];return p.mass<=0||p.role!==r.role||Math.abs(p.energy/p.mass-r.energy/r.mass)>.24||Math.abs(p.chemical[2]-r.chemical[2])>.14}))}
+ function step(dt){
+  if(!enabled){for(const e of edges)exact(e,dt);return}
+  if(invalid||edges.length!==edgeCount||patches.length!==patchCount){if(!invalid){flush();stats.fallbacks++}invalid=true;for(const e of edges)exact(e,dt);return}
+  for(const e of fine)exact(e,dt);
+  if(!groups.length)return;elapsed+=dt;if(elapsed<.1-1e-9)return;
+  if(unsafe()){flush();invalid=true;stats.fallbacks++;return}
+  const duration=elapsed;elapsed=0;stats.coarseTicks++;
+  // Aggregate only boundary ports, not a perfectly mixed reservoir. Energy
+  // enters and leaves through real tissue endpoints, retaining local gradients.
+  for(const link of bridges){let total=0,net=0;
+   for(const q of link.edges){const a=patches[q.e.a],b=patches[q.e.b];q.c=a.mass>0&&b.mass>0?conductance(q.e):0;total+=q.c;if(q.c>0)net+=potential(a,b)*q.c*q.sign}
+   if(total<=0)continue;const amount=net*duration;stats.coarseSolves++;
+   for(const q of link.edges){const e=q.e,a=patches[e.a],b=patches[e.b];if(q.c<=0){e.flow=0;continue}const raw=amount*q.c/total*q.sign,d=potential(a,b),limit=Math.abs(d)/(1/a.mass+1/b.mass);
+    // Never force an opposing local port to carry the mean organ direction.
+    const actual=transfer(a,b,raw*d>0?clamp(raw,-limit,limit):clamp(d*duration*q.c,-limit,limit));a.energy-=actual;b.energy+=actual;e.flow=actual/duration;stats.portSolves++;
+   }
+  }
+  // Internal links are integrated at the organ cadence as a conservative local
+  // diffusion solve. This keeps local gradients and finite transport distance.
+  for(const {e} of internal){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0){e.flow=0;continue}const d=potential(a,b),limit=Math.abs(d)/(1/a.mass+1/b.mass),amount=transfer(a,b,clamp(d*duration*conductance(e),-limit,limit));a.energy-=amount;b.energy+=amount;e.flow=amount/duration;stats.internalSolves++}
+ }
+ return {rebuild,step,stats};
+}
 function createTissueWorld(model,environment={}){
  const W=environment.W||2600,H=environment.H||1800;
  const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[0,0,0,0,0,0,0]).slice(),host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
@@ -18,6 +78,7 @@ function createTissueWorld(model,environment={}){
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0};
  const MAX_PATCHES=600;
  const organs=[];let nextOrgans=time+.5;
+ const organTransport=createOrganTransport(patches,edges,organs,environment.organTransport!==false);
  const radius=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
  function illumination(p){let best=0;for(const l of lights)best=Math.max(best,1-distance(p,l)/l.r);return best}
  function mark(x,y,type=0){
@@ -48,6 +109,7 @@ function createTissueWorld(model,environment={}){
    const id=Math.min(...q);for(const n of q)patches[n].organ=id;
    organs.push({id,team:p.team,role:p.role,members:q,mass,energy,x:x/mass,y:y/mass});
   }
+  organTransport.rebuild();
  }
  function differentiate(dt){
   const degree=new Float64Array(patches.length),flow=new Float64Array(patches.length);
@@ -59,13 +121,7 @@ function createTissueWorld(model,environment={}){
    const role=t.indexOf(Math.max(...t));if(t[role]>t[p.role]+.055)p.role=role;
   }
  }
- function transport(dt){
-  for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0){e.flow=0;continue}
-   const d=a.energy/a.mass-b.energy/b.mass+.35*(b.chemical[2]*Math.min(1,a.energy/(a.mass*.6))-a.chemical[2]*Math.min(1,b.energy/(b.mass*.6)));
-   const stretch=Math.max(0,distance(a,b)/e.rest-1),amount=clamp(d*dt*3*(.5*e.conductance+.5*e.count*(1+3*Math.min(a.tissue[1],b.tissue[1])))/(1+stretch*2),-Math.min(b.energy,Math.max(0,a.mass*2.7-a.energy)),Math.min(a.energy,Math.max(0,b.mass*2.7-b.energy)));
-   a.energy-=amount;b.energy+=amount;e.flow=amount/dt;
-  }
- }
+ function transport(dt){organTransport.step(dt)}
  // Budding is paid entirely by existing mass and energy. Members are historical provenance.
  function bud(p){
   const fraction=.36,childMass=p.mass*fraction,parentMass=p.mass-childMass;
@@ -256,7 +312,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,growthStats,combatStats,ecologyStats,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,growthStats,combatStats,ecologyStats,mark,step,totals,get time(){return time}};
 }
-const api={createTissueWorld};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
+const api={createTissueWorld,createOrganTransport};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

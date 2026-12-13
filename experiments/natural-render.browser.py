@@ -14,13 +14,16 @@ parser.add_argument('--seconds', type=float, default=3)
 parser.add_argument('--zoom', type=float, default=.53)
 parser.add_argument('--screenshot', type=Path)
 parser.add_argument('--profile', action='store_true', help='instrument JS stages in a separate diagnostic run (not comparable to ABBA)')
+parser.add_argument('--retention-sweep', action='store_true', help='compare adaptive, direct-only and retained-only paths on the same runner')
 args = parser.parse_args()
 if args.seconds < 1 or args.zoom <= 0:
     parser.error('seconds >= 1 and zoom > 0 required')
 r = Path(__file__).parent
 source = (r / 'live.html').read_text()
 data = json.loads(args.fixture.read_text())
-variants = ['old','new','new','old'] if args.baseline else ['new','new']
+if args.retention_sweep and args.baseline:
+    parser.error('retention sweep uses only the current renderer')
+variants = ['adaptive','direct','retained','retained','direct','adaptive'] if args.retention_sweep else (['old','new','new','old'] if args.baseline else ['new','new'])
 results = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM', '/usr/bin/chromium'), headless=True, args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -32,7 +35,22 @@ with sync_playwright() as p:
             name = m[1]
             path = args.baseline if variant == 'old' and name == 'tissue-render.js' else r / name
             code = path.read_text()
+            if name == 'tissue-render.js' and args.retention_sweep:
+                if variant == 'direct':
+                    old = 'if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;'
+                    assert code.count(old) == 1
+                    code = code.replace(old, 'if(true){directRemaining=0;saved=null;stats.directFrames++;')
+                elif variant == 'retained':
+                    old = 'if(options.adaptiveDirect!==false){'
+                    assert code.count(old) == 1
+                    code = code.replace(old, 'if(false){')
             if args.profile and name == 'tissue-render.js':
+                composite = 'ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);'
+                assert code.count(composite) == 1
+                code = code.replace(composite, '{const start=performance.now();'+composite+"window.__profileAdd?.('composite',performance.now()-start)}")
+                clear = 'c.clearRect(0,0,w,h);'
+                assert code.count(clear) == 1
+                code = code.replace(clear, '{const start=performance.now();'+clear+"window.__profileAdd?.('surfaceClear',performance.now()-start)}")
                 for fn in ('organContour', 'renderOrganOverview', 'drawAnatomy', 'prepareGeometry', 'scope', 'snapshot', 'canReuse', 'drawEffects'):
                     original = 'function '+fn+'('
                     replacement = ("function "+fn+"(...args){const start=performance.now();try{return "+fn+
@@ -66,7 +84,7 @@ with sync_playwright() as p:
             q['profile'] = pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
             q['gpuStats'] = pg.evaluate('membraneGPU?.stats ?? null')
         results.append(q);print(json.dumps(q),flush=True)
-        if args.screenshot and variant == 'new':
+        if args.screenshot and variant in ('new','adaptive'):
             pg.screenshot(path=str(args.screenshot))
         pg.goto('about:blank')
     b.close()

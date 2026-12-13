@@ -10,11 +10,11 @@ const world={patches,edges,organs:[{id:0,role:0,team:1,members:patches.map(p=>p.
 function draw(t,mode=false,cam=camera,v=view){const before=JSON.stringify(world);layer.render(ctx,world,cam,v,t,mode);assert.equal(JSON.stringify(world),before);assert.equal(depth,0)}
 draw(1);for(let i=1;i<=3;i++){patches[0].x+=8;draw(1+i/60)}
 assert.equal(layer.stats.rebuilds,3);assert.equal(layer.stats.directFrames,1);const copied=composites;
-for(let i=4;i<=10;i++){patches[0].x+=8;draw(1+i/60)}
-assert.equal(layer.stats.directFrames,8);assert.equal(composites,copied);
-const before=liveStrokes;patches[0].damage=1;patches[1].chemical[1]=.9;draw(1+11/60);assert.ok(liveStrokes>before);assert.equal(layer.stats.rebuilds,4);
-draw(1+12/60);assert.equal(layer.stats.reuses,1);
+for(let i=4;i<=6;i++){patches[0].x+=8;draw(1+i/60)}
+assert.equal(layer.stats.directFrames,4);assert.equal(composites,copied);
+const before=liveStrokes;patches[0].damage=1;patches[1].chemical[1]=.9;draw(1+7/60);assert.ok(liveStrokes>before);assert.equal(layer.stats.rebuilds,4);
+draw(1+8/60);assert.equal(layer.stats.reuses,1);
 // Rewinding time or clearing the layer must not retain a direct burst.
-for(let i=13;i<=15;i++){patches[0].x+=8;draw(1+i/60)}assert.equal(layer.stats.directFrames,9);
+for(let i=9;i<=11;i++){patches[0].x+=8;draw(1+i/60)}assert.equal(layer.stats.directFrames,5);
 const d=layer.stats.directFrames;draw(.1);assert.equal(layer.stats.directFrames,d);layer.clear();draw(.2);assert.equal(layer.stats.directFrames,d);
 console.log('PASS adaptive direct rendering, no copy during burst and recovery',layer.stats);

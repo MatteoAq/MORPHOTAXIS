@@ -77,3 +77,27 @@ assert.ok(mutual.stats.exchanged>0&&mineral.energy>5,"mutualism develops from co
 assert.ok(Math.abs(green.energy+mineral.energy-55)<1e-6,"mutualistic exchange conserves energy");
 assert.ok(ecology.cells.every(c=>[...c.niche,...c.experience].every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded niche vector");
 console.log("PASS: filtration, quiescence, parasitism, mutualism, energy conservation");
+
+const heredity=createWorld(75);heredity.cells.splice(1);heredity.food.splice(0);
+const ancestor=heredity.cells[0];ancestor.m=100;ancestor.energy=120;
+ancestor.traits=[.86,.11,.24];ancestor.niche=[.7,.1,.2,.3];
+const descendant=heredity.split(ancestor,0);
+assert.equal(descendant.parent,ancestor.id);assert.equal(descendant.founder,ancestor.id);
+assert.equal(descendant.generation,1);
+assert.ok(descendant.genome[0]>ancestor.genome[0]&&descendant.genome[3]>ancestor.genome[3],"acquired traits affect inherited genome");
+assert.ok(descendant.genome!==ancestor.genome&&descendant.traits!==ancestor.traits,"no shared genome references");
+assert.equal(heredity.lineages.get(descendant.id).parent,ancestor.id);
+descendant.cd=0;descendant.m=60;descendant.energy=70;
+const descendant2=heredity.split(descendant,0);
+assert.equal(descendant2.generation,2);assert.equal(descendant2.founder,ancestor.id);
+assert.ok(heredity.census()[0].generation===2);
+descendant2.m=0;heredity.step(1/60);
+assert.ok(heredity.lineages.get(descendant2.id).dead!==null,"death recorded");
+assert.ok(!heredity.cells.some(c=>c.id===descendant2.id));
+const isolated=createWorld(97);isolated.cells.splice(1);
+for(let i=0;i<600;i++)isolated.step(1/30);
+assert.ok(isolated.cells.every(c=>c.team===1),"extinct populations cannot spontaneously respawn");
+assert.ok(ecology.history.length>3,"periodic population census");
+assert.ok(ecology.census().some(p=>p.team!==1&&p.generation>0),"autonomous reproduction");
+assert.ok(ecology.cells.every(c=>c.genome.length===7&&c.genome.every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded genomes");
+console.log("PASS: inherited genome, independent offspring, lineage tracking, extinction and population census");

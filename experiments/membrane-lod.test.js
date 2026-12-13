@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {geometry,organContour,membraneLOD}=require('./tissue-render.js');
+global.Path2D=class{constructor(){this.commands=[]}moveTo(...a){this.commands.push(['M',...a])}quadraticCurveTo(...a){this.commands.push(['Q',...a])}closePath(){this.commands.push(['Z'])}};
+function rectangle(x,y,d,positive=true){const a=[x,y,x+d,y,x+d,y+d,x,y+d];return new Float64Array(positive?a:[x,y,x,y+d,x+d,y+d,x+d,y]);}
+const exterior=rectangle(0,0,100),small=rectangle(5,5,6,false),mid=rectangle(20,20,10,false),large=rectangle(40,40,25,false),nested=rectangle(80,10,7,false),island=rectangle(82,12,2),separate=rectangle(110,110,5);
+const shape={path:new Path2D(),loops:[exterior,small,mid,large,nested,island,separate],field:{mask:new Uint8Array([0,1,1,0])},x0:0,y0:0,x1:115,y1:115};const frozen=shape.loops.map(a=>a.slice());
+assert.equal(membraneLOD(shape,1,120),shape);assert.equal(membraneLOD(shape,3,500),shape);
+const a=membraneLOD(shape,1,500);assert.equal(a.omitted,1);assert.equal(a.reduced,1);assert.equal(a.loops.length,6);assert.ok(a.loops.includes(exterior)&&a.loops.includes(large)&&a.loops.includes(nested)&&a.loops.includes(island)&&a.loops.includes(separate));assert.ok(!a.loops.includes(small)&&!a.loops.includes(mid));assert.equal(a.field,shape.field);assert.equal(membraneLOD(shape,1,500),a);assert.deepEqual(shape.loops,frozen);assert.equal(a.vertices,24);
+// Smooth closure and restoration in the transition band, independent of the exact source.
+let last=0;for(let i=0;i<=30;i++){const zoom=1+i*.01,q=membraneLOD(shape,zoom,500);const loop=q.loops.find(p=>p[0]>=20&&p[0]<=25&&p[1]>=20&&p[1]<=25),size=loop?Math.max(...loop.filter((_,k)=>k%2===0))-Math.min(...loop.filter((_,k)=>k%2===0)):0;assert.ok(size>=last-1e-8);last=size}assert.equal(last,10);
+// A real dense tissue field retains every exterior and the exact source field.
+const parts=[],bonds=[];for(let y=0;y<20;y++)for(let x=0;x<25;x++){const id=parts.length;parts.push(geometry({id,x:550+x*38,y:550+y*38,mass:22,rx:19,ry:19,angle:0}));if(x)bonds.push({a:parts[id-1],b:parts[id],e:{a:id-1,b:id,count:1}});if(y)bonds.push({a:parts[id-25],b:parts[id],e:{a:id-25,b:id,count:1}})}
+const full=organContour(parts,bonds,1.2),mask=full.field.mask.slice(),q=membraneLOD(full,1.2,500);assert.ok(q.omitted>300);assert.ok(q.loops.includes(full.loops[0]));assert.deepEqual(full.field.mask,mask);assert.equal(full.loops.length,457);assert.ok(q.path.commands.flat().every(v=>typeof v!=='number'||Number.isFinite(v)));console.log('PASS membrane LOD: outer boundaries, larger cavities, nested islands, exact field, smooth restoration',{exactLoops:full.loops.length,displayLoops:q.loops.length,omitted:q.omitted});

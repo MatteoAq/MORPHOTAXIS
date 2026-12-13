@@ -55,7 +55,7 @@ with sync_playwright() as p:
               const wrap=(fn,name)=>function(...args){const start=performance.now();try{return fn.apply(this,args)}finally{window.__profileAdd(name,performance.now()-start)}};
               render=wrap(render,'render');visualWater=wrap(visualWater,'water');visualFood=wrap(visualFood,'food');visualVignette=wrap(visualVignette,'vignette');
               lightLayer.render=wrap(lightLayer.render,'light');tissueLayer.render=wrap(tissueLayer.render,'tissue');
-              membraneGPU.render=wrap(membraneGPU.render,'gpu');world.step=wrap(world.step,'simulation');updateHUD=wrap(updateHUD,'HUD');
+              if(membraneGPU)membraneGPU.render=wrap(membraneGPU.render,'gpu');world.step=wrap(world.step,'simulation');updateHUD=wrap(updateHUD,'HUD');
             }""")
         pg.evaluate('paused=false')
         result = pg.evaluate('''duration=>new Promise(resolve=>{const start=performance.now(),simStart=world.time,s={...tissueLayer.stats};let n=0,last=null;const intervals=[];
@@ -64,7 +64,7 @@ with sync_playwright() as p:
         q = {'variant':variant,'scene':scene,**result}
         if args.profile:
             q['profile'] = pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
-            q['gpuStats'] = pg.evaluate('membraneGPU.stats')
+            q['gpuStats'] = pg.evaluate('membraneGPU?.stats ?? null')
         results.append(q);print(json.dumps(q),flush=True)
         if args.screenshot and variant == 'new':
             pg.screenshot(path=str(args.screenshot))

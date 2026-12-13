@@ -50,20 +50,26 @@ jobs:
         run: |
           set -o pipefail
           python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
-      - name: Verify flow-aware cache decisions against fresh browser frames
+      - name: Verify sparse contour traversal
         run: |
           set -o pipefail
-          python experiments/flow_cache_candidate.py /tmp/flow-cache-candidate.js
-          node --check /tmp/flow-cache-candidate.js
-          python experiments/flow-cache.browser.test.py /tmp/flow-cache-candidate.js | tee audit/flow-cache-parity.json
-      - name: Compare flow-aware cache during natural tracking (ABBA)
+          python experiments/contour_row_candidate.py /tmp/contour-row-candidate.js
+          node --check /tmp/contour-row-candidate.js
+          node experiments/contour-row-parity.test.js /tmp/contour-row-candidate.js | tee audit/contour-row-parity.json
+      - name: Verify sparse contour browser pixel equality
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/flow-cache-candidate.js --seconds 8 --zoom .53 | tee audit/flow-cache-abba.jsonl
-      - name: Compare flow-aware cache during camera motion (ABBA)
+          for dpr in 1 2; do
+            python experiments/shared-geometry.browser.test.py audit/fixture.json experiments/tissue-render.js --candidate /tmp/contour-row-candidate.js --dpr "$dpr" | tee "audit/contour-row-browser-dpr$dpr.json"
+          done
+      - name: Compare sparse contour during natural tracking (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/flow-cache-candidate.js --seconds 8 --zoom .53 --motion pan | tee audit/flow-cache-pan-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/contour-row-candidate.js --seconds 8 --zoom .53 | tee audit/contour-row-abba.jsonl
+      - name: Compare sparse contour during camera motion (ABBA)
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --candidate /tmp/contour-row-candidate.js --seconds 8 --zoom .53 --motion pan | tee audit/contour-row-pan-abba.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

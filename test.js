@@ -22,4 +22,17 @@ colony.cells.splice(1);colony.food.splice(0);const center=colony.cells[0];center
 colony.mark(1500,900,0);const start=colony.cells[0].x;
 for(let i=0;i<60;i++)colony.step(1/60,{target:{x:800,y:900}});
 assert.ok(colony.cells[0].x>start,"colony ignores opposing direct input and follows signal");
-console.log("PASS: ecology, diet, division, fusion, decay, finite state, nutrient renewal, indirect control");
+const tissue=createWorld(22);
+tissue.cells.splice(1);tissue.food.splice(0);
+const donor=tissue.cells[0];donor.m=60;donor.energy=60;
+const receiver=tissue.split(donor);donor.energy=50;receiver.energy=5;
+const energy=donor.energy+receiver.energy;
+tissue.network(.05);
+assert.ok(donor.energy<50&&receiver.energy>5,"direction of transfer");
+assert.ok(Math.abs(donor.energy+receiver.energy-energy)<1e-8,"energy conserved");
+assert.ok(tissue.links[0].flow>0,"flow visual direction");
+donor.traits[0]=receiver.traits[0]=.9;
+for(let i=0;i<1200;i++){tissue.physiology(donor,1/30,1,0);tissue.physiology(receiver,1/30,0,0)}
+assert.ok(donor.roles[0]>receiver.roles[0]*1.5,"local light-dependent differentiation");
+assert.ok(ecology.cells.every(c=>[...c.adapt,...c.roles].every(x=>Number.isFinite(x)&&x>=0&&x<=1)),"bounded adaptations");
+console.log("PASS: baseline, nutrient renewal, chemical control, energy conservation, flow direction, local differentiation");

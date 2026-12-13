@@ -19,6 +19,7 @@ parser.add_argument('--retention-sweep', action='store_true', help='compare adap
 parser.add_argument('--policy-sweep', action='store_true', help='compare bounded adaptive fallback candidates')
 parser.add_argument('--motion', choices=('natural','pan'), default='natural', help='natural tracking or repeated manual camera motion')
 parser.add_argument('--opaque-sweep', action='store_true', help='compare alpha:false for the opaque main canvas, without modifying the game')
+parser.add_argument('--cache-reasons', action='store_true', help='diagnostic: classify cache rejection and rebuild reasons; not a performance comparison')
 args = parser.parse_args()
 if args.seconds < 1 or args.zoom <= 0:
     parser.error('seconds >= 1 and zoom > 0 required')
@@ -57,6 +58,9 @@ with sync_playwright() as p:
                     old = 'if(options.adaptiveDirect!==false){'
                     assert code.count(old) == 1
                     code = code.replace(old, 'if(false){')
+            if args.cache_reasons and name == 'tissue-render.js':
+                from cache_reason_instrumentation import instrument
+                code = instrument(code)
             if args.profile and name == 'tissue-render.js':
                 composite = 'ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);'
                 assert code.count(composite) == 1
@@ -101,11 +105,15 @@ with sync_playwright() as p:
               render=function(t){const u=t-origin;cam.x=world.W/2+Math.sin(u*2.7)*230;cam.y=world.H/2+Math.cos(u*2.1)*140;
                 zoom=.53*(1+.12*Math.sin(u*3.1));return original(t)};
             }""")
+        if args.cache_reasons:
+            pg.evaluate('window.__cacheReasons={}')
         pg.evaluate('paused=false')
         result = pg.evaluate('''duration=>new Promise(resolve=>{const start=performance.now(),simStart=world.time,s={...tissueLayer.stats};let n=0,last=null;const intervals=[];
           function measure(t){if(last!==null)intervals.push(t-last);last=t;n++;if(t-start<duration)requestAnimationFrame(measure);else {paused=true;const elapsed=t-start;resolve({fps:(n-1)*1000/elapsed,simulated:world.time-simStart,wall:elapsed/1000,p95FrameMs:intervals.sort((a,b)=>a-b)[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,stats:Object.fromEntries(Object.entries(tissueLayer.stats).map(([k,v])=>[k,v-(s[k]||0)]))})}}
           requestAnimationFrame(measure)})''', args.seconds*1000)
         q = {'variant':variant,'motion':args.motion,'scene':scene,**result}
+        if args.cache_reasons:
+            q['cacheReasons'] = pg.evaluate('window.__cacheReasons')
         if args.profile:
             q['profile'] = pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
             q['gpuStats'] = pg.evaluate('membraneGPU?.stats ?? null')

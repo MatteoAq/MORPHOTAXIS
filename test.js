@@ -101,3 +101,21 @@ assert.ok(ecology.history.length>3,"periodic population census");
 assert.ok(ecology.census().some(p=>p.team!==1&&p.generation>0),"autonomous reproduction");
 assert.ok(ecology.cells.every(c=>c.genome.length===7&&c.genome.every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded genomes");
 console.log("PASS: inherited genome, independent offspring, lineage tracking, extinction and population census");
+
+const relay=createWorld(81);relay.cells.splice(1);relay.food.splice(0);
+const first=relay.cells[0];first.x=600;first.y=900;let prev=first;
+for(let i=1;i<=5;i++){const c=relay.cell(600+i*45,900,1,30);relay.links.push({a:prev.id,b:c.id,rest:1.04,strain:0,flow:0,stress:0});prev=c}
+relay.mark(50,900,1);for(let i=0;i<240;i++)relay.relaySignals(1/60);
+assert.ok(prev.x-50>650&&prev.relay[0]>.0001,"signal reaches distant cells through links");
+relay.signals.splice(0);for(let i=0;i<600;i++)relay.relaySignals(1/60);
+assert.ok(Math.abs(prev.relay[0])<.0001,"relay fades without source");
+const grown=createWorld(91);grown.cells.splice(1);grown.food.splice(0);
+const growing=grown.cells[0];growing.m=100;growing.energy=250;growing.x=500;growing.y=420;growing.traits[0]=.9;
+grown.cell(550,420,1,22);grown.cell(450,420,1,22);growing.growth=.99;grown.step(.05);grown.step(.05);
+assert.equal(grown.stats.autoBirths,1);assert.equal(grown.cells.length,4);
+const large=createWorld(82);large.cells.splice(1);large.food.splice(0);
+for(let i=0;i<499;i++)large.cell(100+(i%25)*95,100+Math.floor(i/25)*80,i<200?1:2+i%8,22,[.2,.2,.2],35);
+const started=Date.now();for(let i=0;i<180;i++)large.step(1/60);
+assert.ok(large.cells.length>=500&&large.cells.length<=large.MAX_CELLS,"large simulation population");
+assert.ok(large.cells.every(c=>[c.x,c.y,c.m,c.energy,...c.relay].every(Number.isFinite)),"finite large simulation");
+console.log("PASS: distributed signal, decay, autonomous growth, 500-cell stress test ("+(Date.now()-started)+" ms)");

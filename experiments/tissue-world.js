@@ -12,9 +12,9 @@ function createTissueWorld(model,environment={}){
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
  const food=(environment.food||[]).map(p=>({...p}));
- const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0};
+ const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0,predationWaste:0,predationEnergy:0};
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
- const growthStats={births:0,ownBirths:0,blocked:0};
+ const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const MAX_PATCHES=600;
  const radius=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
  function illumination(p){let best=0;for(const l of lights)best=Math.max(best,1-distance(p,l)/l.r);return best}
@@ -87,22 +87,56 @@ function createTissueWorld(model,environment={}){
  }
  function support(g,x,y){return Math.hypot(g.rx*(g.co*x+g.si*y),g.ry*(g.co*y-g.si*x))}
  function confine(g){const p=g.p,hx=Math.min(W/2,g.hx),hy=Math.min(H/2,g.hy);p.x=clamp(p.x,hx,W-hx);p.y=clamp(p.y,hy,H-hy)}
- function resolveContacts(){
+ function canHunt(a,b){return a.team!==b.team&&a.mass>b.mass*1.6&&a.traits[1]>.55&&a.energy<a.mass*1.15&&b.mass>0}
+ function pursuitFields(){
+  const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map();
+  for(const p of patches){if(p.mass<=0)continue;const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p)}
+  for(const p of patches){if(p.mass<=0)continue;let x=0,y=0;const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size);
+   for(let j=Math.max(0,cy-1);j<=Math.min(rows-1,cy+1);j++)for(let i=Math.max(0,cx-1);i<=Math.min(cols-1,cx+1);i++)for(const q of grid[i+j*cols]||[]){
+    if(p===q||p.team===q.team)continue;const dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy;if(d2<1||d2>size*size)continue;
+    const d=Math.sqrt(d2),f=1-d/size;let k=0;
+    if(canHunt(q,p))k=-f*(1.5+.85*q.traits[1])*(1-.35*p.chemical[1])*(p.team===1?.26:1);
+    else if(canHunt(p,q)&&p.energy<p.mass*.95)k=f*.85*p.traits[1]*(1-p.energy/(p.mass*2.7));
+    x+=dx/d*k;y+=dy/d*k;
+   }out.set(p.id,[x,y]);
+  }return out;
+ }
+ function bite(a,b,dt){
+  if(!canHunt(a,b))return;
+  const capacity=Math.max(180,a.initialMass*1.65),defense=clamp(b.traits[2]*.42+b.tissue[2]*.22+b.chemical[1]*.45,0,.85);
+  const hunger=clamp(1-a.energy/(a.mass*1.25),0,1),amount=Math.min(b.mass,dt*(.35+1.2*a.traits[1])*Math.sqrt(Math.max(1,a.count))*(1-defense)*hunger);
+  if(amount<=1e-8)return;
+  const oldA=a.mass,oldB=b.mass,stored=b.energy*amount/oldB,gain=Math.min(amount*.65,Math.max(0,capacity-oldA)),converted=amount*2.1;
+  b.mass-=amount;b.energy-=stored;b.count*=b.mass/oldB;b.damage=1;
+  a.mass+=gain;a.count*=a.mass/oldA;a.energy+=stored+converted;a.traits[1]=clamp(a.traits[1]+amount*.009/Math.max(1,a.count),0,1);
+  if(a.intake)a.intake[1]+=amount;if(a.experience)a.experience[1]=clamp(a.experience[1]+amount*.008/Math.max(1,a.count),0,1);
+  ledger.predationWaste+=amount-gain;ledger.predationEnergy+=converted;
+  const excess=Math.max(0,a.energy-a.mass*2.7);a.energy-=excess;ledger.overflow+=excess;
+  for(const p of [a,b]){const scale=radius(p);p.rx=p.initialRx*scale;p.ry=p.initialRy*scale}
+  combatStats.bites++;combatStats.consumed+=amount;if(a.team===1)combatStats.ownConsumed+=amount;if(b.team===1)combatStats.ownLost+=amount;if(b.mass<=0)combatStats.kills++;
+ }
+ function resolveContacts(dt){
   const list=patches.filter(p=>p.mass>0).map(contactGeometry),linked=new Set();
   for(const e of edges)if(patches[e.a].mass>0&&patches[e.b].mass>0)linked.add(Math.min(e.a,e.b)*MAX_PATCHES+Math.max(e.a,e.b));
   const cellSize=110,cols=Math.ceil(W/cellSize)+1,rows=Math.ceil(H/cellSize)+1;
   for(let pass=0;pass<2;pass++){
    const grid=new Array(cols*rows);let maxPenetration=0;
-   for(const g of list){confine(g);const p=g.p;g.x0=Math.max(0,Math.floor((p.x-g.hx)/cellSize));g.x1=Math.min(cols-1,Math.floor((p.x+g.hx)/cellSize));g.y0=Math.max(0,Math.floor((p.y-g.hy)/cellSize));g.y1=Math.min(rows-1,Math.floor((p.y+g.hy)/cellSize));
+   for(const g of list){confine(g);const p=g.p;g.x0=Math.max(0,Math.floor((p.x-g.hx*1.10)/cellSize));g.x1=Math.min(cols-1,Math.floor((p.x+g.hx*1.10)/cellSize));g.y0=Math.max(0,Math.floor((p.y-g.hy*1.10)/cellSize));g.y1=Math.min(rows-1,Math.floor((p.y+g.hy*1.10)/cellSize));
     for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++){const k=x+y*cols;(grid[k]||(grid[k]=[])).push(g)}
    }
    for(let k=0;k<grid.length;k++){const bucket=grid[k];if(!bucket)continue;const gx=k%cols,gy=Math.floor(k/cols);
     for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++){
      const a=bucket[i],b=bucket[j],A=a.p,B=b.p;if(gx!==Math.max(a.x0,b.x0)||gy!==Math.max(a.y0,b.y0))continue;
-     const dx=B.x-A.x,dy=B.y-A.y;if(Math.abs(dx)>=a.hx+b.hx||Math.abs(dy)>=a.hy+b.hy)continue;
+     const dx=B.x-A.x,dy=B.y-A.y;if(A.mass<=0||B.mass<=0||Math.abs(dx)>=(a.hx+b.hx)*1.10||Math.abs(dy)>=(a.hy+b.hy)*1.10)continue;
      const d=Math.hypot(dx,dy),factor=linked.has(Math.min(A.id,B.id)*MAX_PATCHES+Math.max(A.id,B.id))?.68:1.04;
      let nx=d>1e-8?dx/d:Math.cos(A.id*2.39996+B.id),ny=d>1e-8?dy/d:Math.sin(A.id*2.39996+B.id);
-     let depth=(support(a,nx,ny)+support(b,nx,ny))*factor-d;if(depth<=.15)continue;
+     let depth=(support(a,nx,ny)+support(b,nx,ny))*factor-d;
+     // Feeding uses a narrow contact shell, independently of collision correction.
+     if(pass===0&&(canHunt(A,B)||canHunt(B,A))){let touching=(support(a,nx,ny)+support(b,nx,ny))*1.10>=d;
+      if(touching)for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){if(Math.abs(dx*x+dy*y)>(support(a,x,y)+support(b,x,y))*1.10){touching=false;break}}
+      if(touching){if(canHunt(A,B))bite(A,B,dt);else bite(B,A,dt)}
+     }
+     if(depth<=.15||A.mass<=0||B.mass<=0)continue;
      // Principal directions reduce false contact between elongated tissues.
      for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){const projection=dx*x+dy*y,overlap=(support(a,x,y)+support(b,x,y))*factor-Math.abs(projection);if(overlap<depth){depth=overlap;nx=projection<0?-x:x;ny=projection<0?-y:y}if(depth<=.15)break}
      if(depth<=.15)continue;maxPenetration=Math.max(maxPenetration,depth);
@@ -117,7 +151,7 @@ function createTissueWorld(model,environment={}){
  function step(dt){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
   for(let i=signals.length-1;i>=0;i--){signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
-  fields(dt);transport(dt);
+  fields(dt);transport(dt);const pursuit=pursuitFields();
   const bucketSize=120,cols=Math.ceil(W/bucketSize)+1,rows=Math.ceil(H/bucketSize)+1,foodGrid=new Array(cols*rows);
   for(const f of food){if(f.mass<=0)continue;const key=Math.floor(f.x/bucketSize)+Math.floor(f.y/bucketSize)*cols;(foodGrid[key]||(foodGrid[key]=[])).push(f)}
   function localFood(p,reach){const result=[];for(let y=Math.max(0,Math.floor((p.y-reach)/bucketSize));y<=Math.min(rows-1,Math.floor((p.y+reach)/bucketSize));y++)for(let x=Math.max(0,Math.floor((p.x-reach)/bucketSize));x<=Math.min(cols-1,Math.floor((p.x+reach)/bucketSize));x++){const bucket=foodGrid[x+y*cols];if(bucket)for(const f of bucket)result.push(f)}return result}
@@ -125,10 +159,10 @@ function createTissueWorld(model,environment={}){
   const smooth=1-Math.exp(-dt*3.5);
   for(const p of patches){
    if(p.mass<=0)continue;
-   const previousMass=p.mass;
+   const previousMass=p.mass;p.damage=Math.max(0,p.damage-dt*3);
    p.light=illumination(p);const phot=p.traits[0],feed=p.chemical[0],guard=p.chemical[1],grow=p.chemical[2];
    // Tissue motion follows regional signals; no microscopic steering or pairwise AI.
-   let ax=p.relay[0],ay=p.relay[1];const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
+   const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
    p.vx+=(ax/norm*speed-p.vx)*smooth;p.vy+=(ay/norm*speed-p.vy)*smooth;p.x+=p.vx*dt;p.y+=p.vy*dt;
    // Production scales with represented biomass, and cost with actual mass and cell equivalents.
    const production=dt*p.count*p.light*phot*(7.2+2*p.tissue[0]);p.energy+=production;ledger.solar+=production;
@@ -157,10 +191,10 @@ function createTissueWorld(model,environment={}){
   for(const p of patches){p.x=clamp(p.x,0,W);p.y=clamp(p.y,0,H)}
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
-  resolveContacts();
+  resolveContacts(dt);
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
- return {W,H,patches,edges,lights,food,signals,ledger,growthStats,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,lights,food,signals,ledger,growthStats,combatStats,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

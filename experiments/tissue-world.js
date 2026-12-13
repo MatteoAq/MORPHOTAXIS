@@ -17,6 +17,7 @@ function createTissueWorld(model,environment={}){
  const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0};
  const MAX_PATCHES=600;
+ const organs=[];let nextOrgans=time+.5;
  const radius=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
  function illumination(p){let best=0;for(const l of lights)best=Math.max(best,1-distance(p,l)/l.r);return best}
  function mark(x,y,type=0){
@@ -36,10 +37,31 @@ function createTissueWorld(model,environment={}){
   const k=1-Math.exp(-dt*5);
   for(let i=0;i<patches.length;i++){const p=patches[i],n=next[i];p.relay[0]+=(n.x/n.weight-p.relay[0])*k;p.relay[1]+=(n.y/n.weight-p.relay[1])*k;for(let j=0;j<3;j++)p.chemical[j]+=(n.chemical[j]/n.cw-p.chemical[j])*k}
  }
+ function updateOrgans(){
+  const adj=Array.from({length:patches.length},()=>[]);
+  for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass>0&&b.mass>0&&a.team===b.team){adj[e.a].push(e.b);adj[e.b].push(e.a)}}
+  const seen=new Set();organs.length=0;
+  for(const p of patches){p.organ=null;if(p.mass<=0||seen.has(p.id))continue;
+   const q=[p.id];seen.add(p.id);let mass=0,energy=0,x=0,y=0;
+   for(let i=0;i<q.length;i++){const c=patches[q[i]];mass+=c.mass;energy+=c.energy;x+=c.x*c.mass;y+=c.y*c.mass;for(const id of adj[c.id]){if(!seen.has(id)&&patches[id].role===p.role){seen.add(id);q.push(id)}}}
+   const id=Math.min(...q);for(const n of q)patches[n].organ=id;
+   organs.push({id,team:p.team,role:p.role,members:q,mass,energy,x:x/mass,y:y/mass});
+  }
+ }
+ function differentiate(dt){
+  const degree=new Float64Array(patches.length),flow=new Float64Array(patches.length);
+  for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0)continue;degree[e.a]++;degree[e.b]++;flow[e.a]+=Math.abs(e.flow);flow[e.b]+=Math.abs(e.flow)}
+  const k=1-Math.exp(-dt/12);
+  for(const p of patches){if(p.mass<=0)continue;const d=degree[p.id],t=p.tissue;
+   const targets=[clamp(p.light*p.traits[0],0,1),clamp(d*.13+flow[p.id]/Math.max(1,p.count)*.30,0,1),clamp(p.threat*.55+p.damage*.35+p.traits[2]*.25+p.chemical[1]*.55,0,1),clamp(p.energy/(p.mass*2.7)*Math.max(.15,1-d/4)*.68+p.chemical[2]*.38,0,1)];
+   for(let i=0;i<4;i++)t[i]=clamp(t[i]+(targets[i]-t[i])*k,0,1);
+   const role=t.indexOf(Math.max(...t));if(t[role]>t[p.role]+.055)p.role=role;
+  }
+ }
  function transport(dt){
   for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0){e.flow=0;continue}
    const d=a.energy/a.mass-b.energy/b.mass+.35*(b.chemical[2]*Math.min(1,a.energy/(a.mass*.6))-a.chemical[2]*Math.min(1,b.energy/(b.mass*.6)));
-   const stretch=Math.max(0,distance(a,b)/e.rest-1),amount=clamp(d*dt*3*e.conductance/(1+stretch*2),-Math.min(b.energy,Math.max(0,a.mass*2.7-a.energy)),Math.min(a.energy,Math.max(0,b.mass*2.7-b.energy)));
+   const stretch=Math.max(0,distance(a,b)/e.rest-1),amount=clamp(d*dt*3*(.5*e.conductance+.5*e.count*(1+3*Math.min(a.tissue[1],b.tissue[1])))/(1+stretch*2),-Math.min(b.energy,Math.max(0,a.mass*2.7-a.energy)),Math.min(a.energy,Math.max(0,b.mass*2.7-b.energy)));
    a.energy-=amount;b.energy+=amount;e.flow=amount/dt;
   }
  }
@@ -117,11 +139,11 @@ function createTissueWorld(model,environment={}){
  function pursuitFields(){
   const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map();
   for(const p of patches){if(p.mass<=0)continue;const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p)}
-  for(const p of patches){if(p.mass<=0)continue;let x=0,y=0;const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size);
+  for(const p of patches){if(p.mass<=0)continue;let x=0,y=0;p.threat=0;const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size);
    for(let j=Math.max(0,cy-1);j<=Math.min(rows-1,cy+1);j++)for(let i=Math.max(0,cx-1);i<=Math.min(cols-1,cx+1);i++)for(const q of grid[i+j*cols]||[]){
     if(p===q||p.team===q.team)continue;const dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy;if(d2<1||d2>size*size)continue;
     const d=Math.sqrt(d2),f=1-d/size;let k=0;
-    if(canHunt(q,p))k=-f*(1.5+.85*q.traits[1])*(1-.35*p.chemical[1])*(p.team===1?.26:1);
+    if(canHunt(q,p)){p.threat=Math.max(p.threat,f);k=-f*(1.5+.85*q.traits[1])*(1-.35*p.chemical[1])*(p.team===1?.26:1);}
     else if(canHunt(p,q)&&p.energy<p.mass*.95)k=f*.85*p.traits[1]*(1-p.energy/(p.mass*2.7));
     x+=dx/d*k;y+=dy/d*k;
    }out.set(p.id,[x,y]);
@@ -229,9 +251,11 @@ function createTissueWorld(model,environment={}){
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
   resolveContacts(dt);
+  differentiate(dt);if(time>=nextOrgans){nextOrgans=time+.5;updateOrgans()}
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
- return {W,H,patches,edges,lights,food,signals,ledger,growthStats,combatStats,ecologyStats,mark,step,totals,get time(){return time}};
+ updateOrgans();
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,growthStats,combatStats,ecologyStats,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

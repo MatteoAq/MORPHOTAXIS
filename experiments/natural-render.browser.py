@@ -13,6 +13,7 @@ parser.add_argument('--baseline', type=Path)
 parser.add_argument('--seconds', type=float, default=3)
 parser.add_argument('--zoom', type=float, default=.53)
 parser.add_argument('--screenshot', type=Path)
+parser.add_argument('--profile', action='store_true', help='instrument JS stages in a separate diagnostic run (not comparable to ABBA)')
 args = parser.parse_args()
 if args.seconds < 1 or args.zoom <= 0:
     parser.error('seconds >= 1 and zoom > 0 required')
@@ -30,7 +31,15 @@ with sync_playwright() as p:
         def inline(m):
             name = m[1]
             path = args.baseline if variant == 'old' and name == 'tissue-render.js' else r / name
-            return '<script>'+path.read_text()+'</script>'
+            code = path.read_text()
+            if args.profile and name == 'tissue-render.js':
+                for fn in ('organContour', 'renderOrganOverview', 'drawAnatomy'):
+                    original = 'function '+fn+'('
+                    replacement = ("function "+fn+"(...args){const start=performance.now();try{return "+fn+
+                                   "Impl(...args)}finally{window.__profileAdd?.('"+fn+"',performance.now()-start)}}\nfunction "+fn+"Impl(")
+                    assert code.count(original) == 1, fn
+                    code = code.replace(original, replacement)
+            return '<script>'+code+'</script>'
         pg.set_content(re.sub(r'<script src="([^"]+)"></script>', inline, source))
         pg.click('#start')
         scene = pg.evaluate('''({data,zoom:requestedZoom})=>{
@@ -40,11 +49,22 @@ with sync_playwright() as p:
           const living=world.patches.filter(p=>p.mass>0),organs=new Map();for(const p of living){const key=p.team+':'+p.role+':'+p.organ;organs.set(key,(organs.get(key)||0)+1)}
           return {...q,active:living.length,organs:organs.size,solo:[...organs.values()].filter(n=>n===1).length};
         }''', {'data':data,'zoom':args.zoom})
+        if args.profile:
+            pg.evaluate("""()=>{
+              window.__profile={};window.__profileAdd=(name,ms)=>{const a=window.__profile[name]||=([]);a.push(ms)};
+              const wrap=(fn,name)=>function(...args){const start=performance.now();try{return fn.apply(this,args)}finally{window.__profileAdd(name,performance.now()-start)}};
+              render=wrap(render,'render');visualWater=wrap(visualWater,'water');visualFood=wrap(visualFood,'food');visualVignette=wrap(visualVignette,'vignette');
+              lightLayer.render=wrap(lightLayer.render,'light');tissueLayer.render=wrap(tissueLayer.render,'tissue');
+              membraneGPU.render=wrap(membraneGPU.render,'gpu');world.step=wrap(world.step,'simulation');updateHUD=wrap(updateHUD,'HUD');
+            }""")
         pg.evaluate('paused=false')
-        result = pg.evaluate('''duration=>new Promise(resolve=>{const start=performance.now(),simStart=world.time,s={...tissueLayer.stats};let n=0;
-          function measure(t){n++;if(t-start<duration)requestAnimationFrame(measure);else {paused=true;const elapsed=t-start;resolve({fps:(n-1)*1000/elapsed,simulated:world.time-simStart,wall:elapsed/1000,stats:Object.fromEntries(Object.entries(tissueLayer.stats).map(([k,v])=>[k,v-(s[k]||0)]))})}}
+        result = pg.evaluate('''duration=>new Promise(resolve=>{const start=performance.now(),simStart=world.time,s={...tissueLayer.stats};let n=0,last=null;const intervals=[];
+          function measure(t){if(last!==null)intervals.push(t-last);last=t;n++;if(t-start<duration)requestAnimationFrame(measure);else {paused=true;const elapsed=t-start;resolve({fps:(n-1)*1000/elapsed,simulated:world.time-simStart,wall:elapsed/1000,p95FrameMs:intervals.sort((a,b)=>a-b)[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,stats:Object.fromEntries(Object.entries(tissueLayer.stats).map(([k,v])=>[k,v-(s[k]||0)]))})}}
           requestAnimationFrame(measure)})''', args.seconds*1000)
         q = {'variant':variant,'scene':scene,**result}
+        if args.profile:
+            q['profile'] = pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
+            q['gpuStats'] = pg.evaluate('membraneGPU.stats')
         results.append(q);print(json.dumps(q),flush=True)
         if args.screenshot and variant == 'new':
             pg.screenshot(path=str(args.screenshot))

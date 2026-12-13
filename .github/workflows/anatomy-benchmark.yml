@@ -25,14 +25,16 @@ jobs:
         run: |
           set -e
           for test in experiments/*.test.js; do
-            if [ "$test" != experiments/anatomy-lod.test.js ]; then node "$test"; fi
+            case "$test" in experiments/anatomy-lod.test.js|experiments/single-contour-parity.test.js) ;; *) node "$test";; esac
           done
       - name: Reproduce naturally grown scene
         run: |
+          set -o pipefail
           mkdir -p audit
           git show d1a39ee169444dc8d53b381fa5a839b6694815d7:experiments/tissue-render.js > /tmp/anatomy-before.js
           node experiments/natural-render-fixture.js audit/fixture.json 43 240 | tee audit/fixture.log
           node experiments/anatomy-lod.test.js audit/fixture.json /tmp/anatomy-before.js | tee audit/geometry.json
+          node experiments/single-contour-parity.test.js /tmp/anatomy-before.js | tee audit/single-contours.json
       - name: Install Chromium driver
         run: |
           python -m pip install playwright
@@ -42,6 +44,10 @@ jobs:
         run: |
           set -o pipefail
           python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 5 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
+      - name: Profile live frame stages separately
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --seconds 5 --zoom .53 --profile | tee audit/profile.jsonl
       - name: Bundle playable prototype
         run: |
           python - <<'PY'
@@ -50,7 +56,7 @@ jobs:
           source=Path('experiments/live.html')
           text=source.read_text()
           text=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (source.parent/m[1]).read_text()+'</script>',text)
-          Path('audit/MORPHOTAXIS_live_anatomy_lod.html').write_text(text)
+          Path('audit/MORPHOTAXIS_live_exact_contours.html').write_text(text)
           PY
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,0 +1,41 @@
+# Multiscale tissue prototype: measured performance
+
+## Scope and reproducibility
+
+Experimental branch only. Stable main remains at efb54e09e105f4689191a70882008ae9c1f63b5b (0.9.8). No release or merge. Measurements below concern a prototype, not an assertion of biological or visual equivalence.
+
+### Paired cell/tissue benchmark
+
+Source: commit c6c42f3b94d5fd40e087c9e11a8db3270a18fa1f; [Actions run 49130613953](https://github.com/MatteoAq/MORPHOTAXIS/actions/runs/49130613953).
+Run `python experiments/architecture-compare.browser.py --age 49 --seed 43 --seconds 6` and repeat with age 169. Chromium viewport 1440 × 900, zoom 0.53, actual full game render calls, two samples per architecture in cell/tissue/tissue/cell order on each runner. The same cellular checkpoint is replayed before each sample; the tissue variant imports the actual living world. Mass and energy equality asserted at the initial checkpoint, not after divergent simulation.
+
+| Cell age (s) | Initial cells / tissues | Initial world mass | Cell FPS | Tissue FPS | Change |
+|---:|---:|---:|---:|---:|---:|
+| 49 | 136 / 67 | 5718.009646765172 | 59.9382 | 56.2323 | -6.18% |
+| 169 | 268 / 100 | 15895.437251899759 | 33.3072 | 53.8620 | +61.71% |
+
+- Initial energy 11229.587520317547 and 27077.39250659702 respectively; conservation within 1e-6.
+- Individual FPS at age 169: cells 32.9780, 33.6364; tissues 53.5925, 54.1315. Both simulated approximately 1 second per wall second; no page errors.
+- At age 49 the cell renderer is faster, near the display refresh ceiling; tissue representation is not universally faster. Different runners prevent comparing absolute rates between ages as a controlled scaling curve.
+- Checkpoints include the whole ecosystem, not a single player colony (5 and 6 player cells respectively before import). Images show deliberately different representations; not a pixel-equivalence comparison across architectures.
+- Artifacts: [age 49](https://github.com/MatteoAq/MORPHOTAXIS/actions/runs/49130613953/artifacts/16682744047), [age 169](https://github.com/MatteoAq/MORPHOTAXIS/actions/runs/49130613953/artifacts/16683590200). These contain original screenshots, per-run JSON and raw logs; Actions artifacts have limited retention.
+
+### Cumulative renderer comparison
+
+Source: [Actions run 49129291121](https://github.com/MatteoAq/MORPHOTAXIS/actions/runs/49129291121), original experimental renderer d1a39ee169444dc8d53b381fa5a839b6694815d7 versus final renderer on d92d12d9f36d5b410030da383bf09781970fc37e. Natural world grown after transition; not the paired cellular experiment above.
+
+| Active tissues | Scenario | Before FPS | After FPS | Change |
+|---:|---|---:|---:|---:|
+| 125 | natural, 120 s | 46.9285 | 47.0595 | +0.28% |
+| 191 | natural, 240 s | 36.7738 | 38.5188 | +4.75% |
+| 305 | natural, 480 s | 30.7364 | 31.6178 | +2.87% |
+| 191 | pan, zoom .53 | 37.9619 | 39.4126 | +3.82% |
+| 191 | pan, zoom .9 | 29.3029 | 29.1845 | -0.40% |
+
+Real-time simulation maintained in every measured scenario. P95 frame interval around 33.4 ms for early/medium overview, 50 ms for mature overview and closer camera. The 480-second world contained 33 player tissues and 305 living tissues overall. The shared geometry change reduced measured geometry calls from 9359 to 3056; exact 16-frame browser parity verified independently of the cache-policy change. Singleton contour bounds verified in 1200 cases. Four-frame adaptive burst retained, with no established standalone FPS gain. Rejected experiments (secondary anatomy reduction, ImageBitmap, separate layer, cropped composite, opaque canvas, flow-aware retention, sparse row scan) were not integrated into the renderer.
+
+[Full playable build and cumulative audit](https://github.com/MatteoAq/MORPHOTAXIS/actions/runs/49129291121/artifacts/16682791763). JavaScript regression suite passed, including natural transition, growth, ecology, conservation, organ differentiation, predation, contour and transport tests.
+
+## Conclusion
+
+The experimental multi-scale approach provides a measured full-frame advantage at the larger matched checkpoint while retaining procedural vector representation and conserving initial mass/energy. Cumulative rendering improvements are modest. It is not a guaranteed 60-FPS solution, a proof of equivalent long-term ecological trajectories, a guarantee on target hardware, or a full-game release. Keep experimental branch separate from stable 0.9.8.

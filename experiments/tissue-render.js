@@ -52,6 +52,11 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
    ctx.restore();
   }
   ctx.restore();
+  // Damage and chemical protection are derived from simulation, not decorative animation.
+  for(const q of group.parts){const p=q.p,guard=p.chemical?.[1]||0,damage=p.damage||0;if(guard<.08&&damage<.08)continue;
+   if(guard>=.08){const membrane=new Path2D();lobe(membrane,q,1.08,t);ctx.strokeStyle=rgb([151,190,224],Math.min(.8,guard*.85));ctx.lineWidth=1.5/zoom;ctx.stroke(membrane)}
+   if(damage>=.08){const membrane=new Path2D();lobe(membrane,q,1.025,t);ctx.strokeStyle=rgb([242,139,112],damage*.85);ctx.lineWidth=2/zoom;ctx.stroke(membrane)}
+  }
  }
  ctx.restore();
  return {patches:g.size,visible:[...groups.values()].reduce((s,q)=>s+q.parts.length,0),links:[...groups.values()].reduce((s,q)=>s+q.edges.length,0),membranes:groups.size*2};

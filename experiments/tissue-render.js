@@ -183,6 +183,30 @@ function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density,staticOnly=false){
  ctx.lineWidth=1.05/zoom;ctx.lineCap='round';for(const b of batches.values()){if(b.stroke){ctx.strokeStyle=rgb(b.color,b.alpha);ctx.stroke(b.path)}else{ctx.fillStyle=rgb(b.color,b.alpha);ctx.fill(b.path)}}
  return {detail,organelleCount,batches:batches.size};
 }
+// Display-only LOD for dense colonies: progressively close minute interior
+// cavities, not the exterior or the original occupancy field. The functional
+// inspection mode bypasses this reduction. Reuse an unchanged display path.
+const membraneLODCache=new WeakMap();
+function membraneLOD(shape,zoom,density){
+ const limit=9*smoothstep(120,450,density),band=Math.min(3,limit*.5);
+ if(limit<=0||!shape.loops||shape.loops.length<2)return shape;
+ const old=membraneLODCache.get(shape);if(old&&old.zoom===zoom&&old.limit===limit)return old.result;
+ const bounds=shape.loops.map(a=>{let area=0,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;const n=a.length;
+  for(let i=0;i<n;i+=2){const j=(i+2)%n,x=a[i],y=a[i+1];area+=x*a[j+1]-a[j]*y;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  return {a,area,x0,x1,y0,y1};
+ }),islands=bounds.filter(b=>b.area>0),loops=[];let omitted=0,reduced=0;
+ for(const {a,area,x0,x1,y0,y1} of bounds){const diameter=Math.max(x1-x0,y1-y0)*zoom;
+  if(area>=0||diameter>=limit+band||islands.some(b=>b.x0>=x0&&b.x1<=x1&&b.y0>=y0&&b.y1<=y1)){loops.push(a);continue}
+  // Geometrically close cavities over a small projected interval. Retain
+  // nested independent islands and all exterior loops, without touching
+  // the source loop arrays used by the functional inspection view.
+  const f=smoothstep(limit,limit+band,diameter);if(f*diameter<.5){omitted++;continue}
+  const n=a.length,b=new Float64Array(n),cx=(x0+x1)/2,cy=(y0+y1)/2;for(let i=0;i<n;i+=2){b[i]=cx+(a[i]-cx)*f;b[i+1]=cy+(a[i+1]-cy)*f}loops.push(b);reduced++;
+ }
+ let result=shape;
+ if(omitted||reduced){const path=new Path2D();let vertices=0;for(const a of loops){const n=a.length;vertices+=n/2;path.moveTo((a[n-2]+a[0])/2,(a[n-1]+a[1])/2);for(let i=0;i<n;i+=2){const j=(i+2)%n;path.quadraticCurveTo(a[i],a[i+1],(a[i]+a[j])/2,(a[i+1]+a[j+1])/2)}path.closePath()}result={...shape,path,loops,vertices,omitted,reduced}}
+ membraneLODCache.set(shape,{zoom,limit,result});return result;
+}
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null){
  const {x,y,zoom}=camera,{w,h}=viewport,g=new Map(),teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  const lod=new Map();let count=0,links=0;
@@ -204,7 +228,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
    const changed=!c||outside||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
    if(changed){let crop=null,v=organContour(parts,bonds,zoom,c?.field);if(!v){const pad=96/zoom;crop=!outside&&c?.crop?c.crop:{x0:screen.x0-pad,y0:screen.y0-pad,x1:screen.x1+pad,y1:screen.y1+pad};v=organContour(parts,bonds,zoom,c?.field,crop)}if(!v){crop=null;const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,crop,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
   }
-  const shape=outline('team'+team,a.parts,a.bonds);if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[112,169,154]:[89,121,119];
+  const display=q=>q&&!viewMode?membraneLOD(q,zoom,count):q,shape=display(outline('team'+team,a.parts,a.bonds));if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[112,169,154]:[89,121,119];
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));pigments.push({shape:q,colors:[c.map(v=>Math.min(255,v+15)),c,c.map(v=>Math.round(v*.65))]})}
   if(!gpu||!gpu.render(ctx,camera,viewport,shape,pigments,base,border)){
    ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);
@@ -332,5 +356,5 @@ function createTissueLayer(makeCanvas,options={}){
  }
  return {render,stats,clear};
 }
-const api={geometry,renderTissues,organContour,detailWeight,createTissueLayer};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
+const api={geometry,renderTissues,organContour,detailWeight,membraneLOD,createTissueLayer};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
 })(typeof window==='undefined'?globalThis:window);

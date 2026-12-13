@@ -164,12 +164,17 @@ const overviewCache=new WeakMap();
 // by pigment and opacity; no per-tissue clipping or offscreen textures.
 function smoothstep(a,b,x){const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)}
 function detailWeight(q,zoom,density){return smoothstep(9,24,q.ry*zoom)*(1-.84*smoothstep(70,450,density))}
-function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density,staticOnly=false){
+// Mature organs are painted as a continuous functional region at overview
+// scales. Keep individual cores only where they are large enough to read.
+// Use the full live organ size, independent of the camera's visible subset.
+function organAnatomyWeight(q,zoom,size,inspect){return inspect?1:1-smoothstep(48,180,size)*(1-smoothstep(24,44,q.ry*zoom))}
+function organKey(p){return p.organ==null?null:p.team+':'+p.role+':'+p.organ}
+function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density,staticOnly=false,organSizes=null){
  const batches=new Map();let detail=0,organelleCount=0,tile=0;const side=64/zoom;const tileOf=q=>Math.floor(q.x/side)+':'+Math.floor(q.y/side);
  function batch(color,alpha,stroke=false){const bucket=Math.round(clamp(alpha,0,1)*12);if(!bucket)return null;const key=tile+':'+color.join(',')+':'+bucket+':'+stroke;let b=batches.get(key);if(!b){b={path:new Path2D(),color,alpha:bucket/12,stroke};batches.set(key,b)}return b.path}
  function oval(path,q,x,y,rx,ry){if(!path)return;const co=Math.cos(q.angle),si=Math.sin(q.angle),px=q.x+co*x-si*y,py=q.y+si*x+co*y;path.moveTo(px+co*rx,py+si*rx);path.ellipse(px,py,rx,ry,q.angle,0,TAU);path.closePath()}
  function curve(path,q,x0,y0,x1,y1,x2,y2){if(!path)return;const co=Math.cos(q.angle),si=Math.sin(q.angle);path.moveTo(q.x+co*x0-si*y0,q.y+si*x0+co*y0);path.quadraticCurveTo(q.x+co*x1-si*y1,q.y+si*x1+co*y1,q.x+co*x2-si*y2,q.y+si*x2+co*y2)}
- for(const q of parts){tile=tileOf(q);const p=q.p,a=detailWeight(q,zoom,density),energy=clamp(p.energy/(p.mass*2.7),0,1);if(a<.03)continue;detail+=a;organelleCount++;
+ for(const q of parts){const p=q.p,a=detailWeight(q,zoom,density)*organAnatomyWeight(q,zoom,organSizes?.get(organKey(p))||1,viewMode);if(a<.03)continue;tile=tileOf(q);const energy=clamp(p.energy/(p.mass*2.7),0,1);detail+=a;organelleCount++;
   const color=viewMode?palette[p.role]||palette[1]:palette[p.traits.indexOf(Math.max(...p.traits))===1?2:p.traits[0]>=p.traits[2]?0:1];
   // A single functional core stays readable under high density. Fine anatomy
   // fades in only when projected detail is high enough to distinguish it.
@@ -219,14 +224,14 @@ function membraneLOD(shape,zoom,density){
 }
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null){
  const {x,y,zoom}=camera,{w,h}=viewport,g=new Map(),teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
- const lod=new Map();let count=0,links=0;
+ const lod=new Map(),organSizes=new Map();let count=0,links=0;
  function group(p){let a=teams.get(p.team);if(!a){a={outer:new Path2D(),inner:new Path2D(),regions:new Map(),parts:[],bonds:[],veins:new Path2D(),damage:new Path2D(),guard:new Path2D()};teams.set(p.team,a)}return a}
  function region(a,p){const key=p.organ==null?'p'+p.id:'o'+p.organ;let r=a.regions.get(key);if(!r){r={path:new Path2D(),mass:0,energy:0,traits:[0,0,0],role:p.role,x:0,y:0,n:0,parts:[],bonds:[]};a.regions.set(key,r)}return r}
  function ellipse(path,q,f){path.moveTo(q.x+Math.cos(q.angle)*q.rx*f,q.y+Math.sin(q.angle)*q.rx*f);path.ellipse(q.x,q.y,q.rx*f,q.ry*f,q.angle,0,TAU);path.closePath()}
  function include(q){const p=q.p;if(lod.has(p.id))return;const a=group(p),r=region(a,p);lod.set(p.id,r);a.parts.push(q);r.parts.push(q);r.mass+=p.mass;r.energy+=p.energy;r.x+=p.x*p.mass;r.y+=p.y*p.mass;r.n++;for(let i=0;i<3;i++)r.traits[i]+=p.traits[i]*p.mass;
   if(!staticOnly){if(p.damage>.08)ellipse(a.damage,q,1.025);if(p.chemical?.[1]>.08)ellipse(a.guard,q,1.08)}
  }
- for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(visible(q,q.rx*1.2)){count++;include(q)}}
+ for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);const key=organKey(p);if(key!==null)organSizes.set(key,(organSizes.get(key)||0)+1);if(visible(q,q.rx*1.2)){count++;include(q)}}
  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;const d=Math.hypot(a.x-b.x,a.y-b.y),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,d/2+Math.max(a.rx,b.rx)))continue;links++;include(a);include(b);const k=group(a.p);k.bonds.push({a,b,e});const ra=lod.get(e.a),rb=lod.get(e.b);if(ra===rb)ra.bonds.push({a,b,e});
   if(ra!==rb||((e.a*17+e.b*31)%5===0&&Math.abs(e.flow||0)>.012)){k.veins.moveTo(a.x,a.y);k.veins.lineTo(b.x,b.y)}
  }
@@ -245,7 +250,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
    for(const r of pigments){const q=r.shape,grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(r.colors[0]));grad.addColorStop(.55,rgb(r.colors[1]));grad.addColorStop(1,rgb(r.colors[2]));ctx.fillStyle=grad;ctx.fill(q.path)}
    ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;ctx.stroke(shape.path);
   }
-  const d=drawAnatomy(ctx,a.parts,a.bonds,zoom,t,viewMode,count,staticOnly);detail+=d.detail;organelleCount+=d.organelleCount;batches+=d.batches;
+  const d=drawAnatomy(ctx,a.parts,a.bonds,zoom,t,viewMode,count,staticOnly,organSizes);detail+=d.detail;organelleCount+=d.organelleCount;batches+=d.batches;
   ctx.strokeStyle='#c2dfbd40';ctx.lineWidth=1/zoom;ctx.lineCap='round';ctx.stroke(a.veins);if(!staticOnly){ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(a.guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(a.damage)}
  }
  for(const key of cache.keys())if(!used.has(key))cache.delete(key);if(!staticOnly){drawRelations(ctx,g,visible,zoom,t);if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport)}
@@ -366,5 +371,5 @@ function createTissueLayer(makeCanvas,options={}){
  }
  return {render,stats,clear};
 }
-const api={geometry,renderTissues,organContour,detailWeight,membraneLOD,createTissueLayer};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
+const api={geometry,renderTissues,organContour,detailWeight,organAnatomyWeight,membraneLOD,createTissueLayer};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
 })(typeof window==='undefined'?globalThis:window);

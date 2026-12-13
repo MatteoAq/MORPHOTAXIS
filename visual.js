@@ -54,20 +54,21 @@ function visualCell(c,t){
  const armor=Math.max(0,Math.min(1,(v[2]-.18)*4))*detail;
  if(armor>.015){bc.strokeStyle=`rgba(157,205,234,${.76*armor})`;bc.lineWidth=r*.055;bc.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+phase;for(let j=-1;j<=1;j++){const aa=a+j*.16,rr=r*shape(aa,Math.cos(aa-heading))*(j===0?1+.08*armor:1.015);j===-1?bc.moveTo(Math.cos(aa)*rr,Math.sin(aa)*rr):bc.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}}bc.stroke()}
  };
- if(ownCell||scale<18||visualDensity<15)drawBody(ctx);
+ if(ownCell||scale<(visualDensity>=100?6:18)||visualDensity<15)drawBody(ctx);
  else {
-  const px=Math.ceil(zoom*view.dpr*8)/8,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
+  const distant=scale<18,px=Math.ceil(zoom*view.dpr*8)/8,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
+  const period=distant?.32:.10;
 
   let cache=bodyCache.get(c.id);
   const distance=cache?Math.abs(Math.atan2(Math.sin(heading-cache.heading),Math.cos(heading-cache.heading))):Infinity;
   const drift=cache?Math.max(...v.map((x,i)=>Math.abs(x-cache.v[i])),Math.abs(n[0]-cache.n0)):Infinity;
   if(size>1024||bodyPixels-(cache?cache.size*cache.size:0)+size*size>BODY_PIXEL_BUDGET){drawBody(ctx)}else{
-  if(!cache||cache.size!==size||Math.abs(cache.px-px)>.015||Math.abs(cache.r-r)>.15||Math.abs(cache.detail-detail)>.05||distance>.15||drift>.018||t>cache.due||t<cache.time){
+  if(!cache||cache.size!==size||Math.abs(cache.px-px)>.015||Math.abs(cache.r-r)>(distant?.35/zoom:.15)||Math.abs(cache.detail-detail)>.05||distance>(distant?.32:.15)||drift>(distant?.045:.018)||t>cache.due||t<cache.time){
    const fresh=!cache;
    if(fresh){const canvas=document.createElement("canvas");cache={canvas,bc:canvas.getContext("2d")};bodyCache.set(c.id,cache)}
    const canvas=cache.canvas;if(cache.size!==size){bodyPixels+=size*size-(cache.size||0)**2;canvas.width=canvas.height=size}
    const bc=cache.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);bc.lineCap=ctx.lineCap;bc.lineJoin=ctx.lineJoin;drawBody(bc);
-   Object.assign(cache,{size,px,r,detail,heading,v:v.slice(),n0:n[0],due:t+(fresh?.015+.085*(c.id%17)/17:.1),time:t});
+   Object.assign(cache,{size,px,r,detail,heading,v:v.slice(),n0:n[0],due:t+(fresh?period*(.15+.85*(c.id%17)/17):period),time:t});
   }
   cache.seen=t;const d=cache.size/cache.px;ctx.drawImage(cache.canvas,-d/2,-d/2,d,d);
   }

@@ -23,6 +23,8 @@ with sync_playwright() as p:
             path = args.baseline if variant == 'before' and name == 'tissue-render.js' else r / name
             code = path.read_text()
             if name == 'tissue-render.js':
+                # Isolate shared geometry from the independently benchmarked cache policy.
+                code = code.replace('++streak>=3){directRemaining=8;', '++streak>=3){directRemaining=4;')
                 marker = 'function geometry(p){'
                 assert code.count(marker) == 1
                 code = code.replace(marker, marker+'window.__geometryCalls=(window.__geometryCalls||0)+1;')

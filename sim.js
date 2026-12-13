@@ -2,14 +2,14 @@
 function createWorld(seed=42){
  let s=seed>>>0; const rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
- const W=2600,H=1800; let id=0;
+ const W=2600,H=1800,MAX_CELLS=600; let id=0;
  const cells=[],food=[],signals=[],links=[];
- const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,light:0,travel:0,signal:0,transport:0,bonds:0,ruptures:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0};
+ const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,light:0,travel:0,signal:0,transport:0,bonds:0,ruptures:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,relay:0,autoBirths:0};
  let time=0,nextCensus=0;const lineages=new Map(),history=[];
  const lights=[{x:500,y:420,r:480},{x:2050,y:1250,r:520},{x:1650,y:280,r:300}];
  function illumination(c){return Math.max(0,...lights.map(l=>1-dist(c,l)/l.r))}
  function cell(x,y,team=0,m=22,traits=[.12,.12,.12],energy=32){
-  let c={id:++id,x,y,vx:0,vy:0,team,m,energy,traits:[...traits],age:0,phase:rand()*6.28,heading:rand()*6.28,cd:0,damage:0,adapt:[0,0,0,0],roles:[0,0,0],degree:0,depth:0,component:0,load:0,branch:0,niche:[0,0,0,0],experience:[0,0,0,0],host:0,partner:0,resting:0,filterClock:0,generation:0,parent:0,founder:id,genome:[...traits,.12,.12,.12,.12],intake:[0,0,0],births:0};
+  let c={id:++id,x,y,vx:0,vy:0,team,m,energy,traits:[...traits],age:0,phase:rand()*6.28,heading:rand()*6.28,cd:0,damage:0,adapt:[0,0,0,0],roles:[0,0,0],degree:0,depth:0,component:0,load:0,branch:0,niche:[0,0,0,0],experience:[0,0,0,0],host:0,partner:0,resting:0,filterClock:0,generation:0,parent:0,founder:id,genome:[...traits,.12,.12,.12,.12],intake:[0,0,0],births:0,relay:[0,0],signalStrength:0,growth:0};
   cells.push(c);lineages.set(c.id,{id:c.id,parent:0,founder:c.id,team,generation:0,born:time,dead:null});return c;
  }
  const r=c=>Math.sqrt(c.m)*4.1;
@@ -50,7 +50,7 @@ function createWorld(seed=42){
   }return best;
  }
  function split(c,angle=growthAngle(c)){
-  if(c.m<39||c.energy<24||c.cd>0||neighbors(c).length>=3||cells.length>=240)return null;
+  if(c.m<39||c.energy<24||c.cd>0||neighbors(c).length>=3||cells.length>=MAX_CELLS)return null;
   c.m*=.5;c.energy*=.5;c.cd=8;
   const d=r(c)*.85, n=cell(clamp(c.x+Math.cos(angle)*d*2,0,W),clamp(c.y+Math.sin(angle)*d*2,0,H),c.team,c.m,c.traits,c.energy);
   c.x=clamp(c.x-Math.cos(angle)*d,0,W);c.y=clamp(c.y-Math.sin(angle)*d,0,H);
@@ -98,18 +98,43 @@ function createWorld(seed=42){
   if(c.filterClock<1)return;
   c.filterClock-=1;
   let idx=-1,best=Infinity,reach=r(c)+20+c.niche[0]*95;
-  for(let i=0;i<food.length;i++){let p=food[i],d=dist(c,p);if(p.type!==2&&d<reach&&d<best){idx=i;best=d}}
+  for(let i=0;i<food.length;i++){let p=food[i],d=dist(c,p);if(p.mass>0&&p.type!==2&&d<reach&&d<best){idx=i;best=d}}
   if(idx<0)return;
   const p=food[idx];let amount=Math.min(p.mass,.6+c.niche[0]*1.3);
   consume(c,{type:p.type,mass:amount});p.mass-=amount;if(p.mass<.05)food.splice(idx,1);
   c.experience[0]=clamp(c.experience[0]+amount*.045,0,1);
   if(c.team===1)stats.filtered+=amount;
  }
+ function spatial(items,size=180){
+  const grid=new Map();
+  for(const item of items){const x=Math.floor(item.x/size),y=Math.floor(item.y/size),key=x+":"+y;let bucket=grid.get(key);if(!bucket){bucket=[];grid.set(key,bucket)}bucket.push(item)}
+  return (p,radius)=>{const out=[];for(let x=Math.floor((p.x-radius)/size);x<=Math.floor((p.x+radius)/size);x++)for(let y=Math.floor((p.y-radius)/size);y<=Math.floor((p.y+radius)/size);y++){const bucket=grid.get(x+":"+y);if(bucket)out.push(...bucket)}return out}
+ }
+ function pairs(radius=190){
+  const near=spatial(cells);const out=[];
+  for(const a of cells)for(const b of near(a,radius))if(a.id<b.id&&dist(a,b)<=radius)out.push([a,b]);
+  return out;
+ }
+ function relaySignals(dt){
+  const next=new Map(),byId=new Map(cells.filter(c=>c.m>=4).map(c=>[c.id,c]));
+  for(const c of byId.values()){
+   let x=0,y=0;
+   if(c.team===1)for(const q of signals){const d=dist(c,q);if(d>2&&d<650){let k=(q.type===0?1:-1)*q.life/18*(1-d/650);x+=(q.x-c.x)/d*k;y+=(q.y-c.y)/d*k}}
+   const strength=Math.hypot(x,y);if(strength>1){x/=strength;y/=strength}
+   next.set(c.id,{x,y,weight:1});
+  }
+  for(const l of links){const a=byId.get(l.a),b=byId.get(l.b);if(!a||!b||a.team!==b.team)continue;
+   const k=.78/(1+(l.strain||0)*2),na=next.get(a.id),nb=next.get(b.id);
+   na.x+=b.relay[0]*k;na.y+=b.relay[1]*k;na.weight+=k;
+   nb.x+=a.relay[0]*k;nb.y+=a.relay[1]*k;nb.weight+=k;
+  }
+  for(const c of byId.values()){const q=next.get(c.id),k=1-Math.exp(-dt*5);c.relay[0]+=(q.x/q.weight-c.relay[0])*k;c.relay[1]+=(q.y/q.weight-c.relay[1])*k;c.signalStrength=Math.hypot(...c.relay);if(c.team===1)stats.relay+=c.signalStrength*dt}
+ }
  function relations(dt){
   const byId=new Map(cells.filter(c=>c.m>=4).map(c=>[c.id,c]));
   for(const c of byId.values()){c.partner=0;c.host=0}
-  for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
-   const a=cells[i],b=cells[j];if(a.team===b.team||a.m<4||b.m<4)continue;
+  for(const [a,b] of pairs()){
+   if(a.team===b.team||a.m<4||b.m<4)continue;
    const d=dist(a,b),contact=r(a)+r(b);
    if(d>contact+16)continue;
    const small=a.m<b.m?a:b,big=small===a?b:a;
@@ -178,8 +203,7 @@ function createWorld(seed=42){
    if(a.team===1)stats.transport+=Math.abs(amount);
   }
   // Existing kin can join at contact; degree limit prevents a dense complete graph.
-  for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
-   const a=cells[i],b=cells[j];
+  for(const [a,b] of pairs()){
    if(a.team!==b.team||a.m<4||b.m<4||a.degree>=3||b.degree>=3||a.cd>0||b.cd>0)continue;
    if(dist(a,b)>1.12*(r(a)+r(b)))continue;
    if(links.some(l=>(l.a===a.id&&l.b===b.id)||(l.a===b.id&&l.b===a.id)))continue;
@@ -196,6 +220,9 @@ function createWorld(seed=42){
   for(const q of signals)q.life-=dt;
   for(let i=signals.length-1;i>=0;i--)if(signals[i].life<=0)signals.splice(i,1);
   const own=cells.filter(c=>c.team===1&&c.m>0), core=own[0];
+  relaySignals(dt);
+  const nearby=spatial(cells),nutrients=spatial(food),byId=new Map(cells.map(c=>[c.id,c])),adj=new Map();
+  for(const l of links){for(const id of [l.a,l.b]){if(!adj.has(id))adj.set(id,[]);adj.get(id).push(l)}}
   for(const c of cells){
    if(c.m<=0)continue;
    c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
@@ -203,10 +230,10 @@ function createWorld(seed=42){
    if(c===core&&own.length<3&&input.target)steer(input.target.x,input.target.y,1.8);
    else {
     let best=null,score=0;
-    for(const p of food){let d=dist(c,p);if(d>340)continue;let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
+    for(const p of nutrients(c,340)){if(p.mass<=0)continue;let d=dist(c,p);if(d>340)continue;let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
     if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0]));
     else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
-    for(const o of cells){
+    for(const o of nearby(c,200)){
      if(o===c||o.m<=0||o.team===c.team||dist(c,o)>200)continue;
      if(o.m>c.m*1.45&&c.niche[1]>.15&&c.traits[1]>.22)steer(o.x,o.y,1.3*c.niche[1]);
      else if(o.m>c.m*1.35&&o.traits[1]>.22)steer(o.x,o.y,-1.7);
@@ -214,11 +241,11 @@ function createWorld(seed=42){
     }
     if(c.team===1){
      for(const q of signals){let d=dist(c,q);if(d<650)steer(q.x,q.y,(q.type===0?2.3:-2.7)*q.life/18*(1-d/750))}
-     if(core&&dist(c,core)>360)steer(core.x,core.y,.6);
+     ax+=c.relay[0]*2.1;ay+=c.relay[1]*2.1;
     }
     if(c.traits[0]>.4&&c.energy<c.m*1.8){let l=lights.reduce((a,b)=>dist(c,a)<dist(c,b)?a:b);steer(l.x,l.y,c.traits[0]*.85)}
    }
-   for(const l of links){let other=l.a===c.id?cells.find(a=>a.id===l.b):l.b===c.id?cells.find(a=>a.id===l.a):null;
+   for(const l of adj.get(c.id)||[]){let other=byId.get(l.a===c.id?l.b:l.a);
     if(other&&other.m>0){let d=dist(c,other),rest=(r(c)+r(other))*(l.rest||1.04);if(d>rest)steer(other.x,other.y,Math.min(2.4,(d-rest)/40));}}
    const speed=100*(1-.55*c.resting-.22*c.niche[0])*(1-.38*c.traits[2])*(1+.35*c.adapt[1]-.22*c.roles[0])/Math.pow(c.m/22,.22);
    const a=Math.hypot(ax,ay);if(a>1){ax/=a;ay/=a}
@@ -232,11 +259,12 @@ function createWorld(seed=42){
    c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(5.5+3*c.roles[0])-(.43+c.m*.009)*(1-.75*c.resting)-Math.hypot(c.vx,c.vy)*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15));
    if(c.team===1){stats.travel+=Math.hypot(c.vx,c.vy)*dt;stats.light+=light*dt}
    if(c.energy<0){c.energy=0;c.m-=dt*.9}
-   for(let i=food.length-1;i>=0;i--)if(dist(c,food[i])<r(c)+3){consume(c,food[i]);food.splice(i,1)}
+   for(const p of nutrients(c,90)){if(p.mass>0&&dist(c,p)<r(c)+3){consume(c,p);p.mass=0}}
    filterFeed(c,dt);
   }
-  for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
-   let a=cells[i],b=cells[j];if(a.m<=0||b.m<=0)continue;
+  for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
+  for(const [a,b] of pairs()){
+   if(a.m<=0||b.m<=0)continue;
    let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,over=r(a)+r(b)-d;
    if(over<=0)continue;
    let big=a.m>b.m?a:b,small=big===a?b:a;
@@ -251,7 +279,11 @@ function createWorld(seed=42){
   relations(dt);
   for(const c of cells.slice()){
    if(c.m<4){if(c.m>0)pellet(c.x,c.y,1,Math.max(1,c.m));c.m=0}
-   else if(c.team!==1&&c.m>57&&c.energy>45&&rand()<dt*.23)split(c);
+   else if(c.m>57&&c.energy>45&&c.cd<=0){
+    // Mature colonies reproduce locally; solitary player cells retain manual division.
+    const enabled=c.team!==1||own.length>=3;
+    if(enabled){c.growth+=dt*(.12+.15*c.signalStrength+.08*c.roles[0]);if(c.growth>=1){const child=split(c);if(child){c.growth=0;if(c.team===1)stats.autoBirths++}else c.growth=.7}}
+   }else c.growth=Math.max(0,c.growth-dt*.1);
   }
   for(let i=cells.length-1;i>=0;i--)if(cells[i].m<=0){const record=lineages.get(cells[i].id);if(record)record.dead=time;cells.splice(i,1)}
   const ids=new Set(cells.map(c=>c.id)),seen=new Set();
@@ -269,6 +301,6 @@ function createWorld(seed=42){
  for(let i=0;i<60;i++)cell(rand()*W,rand()*H,2+i%8,12+rand()*30,[rand()*.5,rand()*.45,rand()*.4],35);
  for(let i=0;i<650;i++)pellet();
  for(let i=0;i<26;i++)pellet(W/2+(rand()-.5)*250,H/2+(rand()-.5)*250,i%3);
- return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,get time(){return time}};
+ return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,get time(){return time}};
 }
 if(typeof module!=='undefined')module.exports={createWorld};

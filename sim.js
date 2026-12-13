@@ -66,16 +66,16 @@ function createWorld(seed=42){
   const slow=1-clamp(speed/55,0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
   const organic=c.traits[0]+c.traits[1], k=1-Math.exp(-dt/18);
   const target=[c.experience[0],c.experience[1],c.experience[2],c.experience[3]];
-  c.experience[0]=clamp(c.experience[0]+dt*(slow*.045*(.2+organic*.5)-.013),0,1);
+  c.experience[0]=clamp(c.experience[0]+dt*(slow*.075*(.45+organic*.35)-.009),0,1);
   c.experience[1]=clamp(c.experience[1]-dt*.008,0,1);
   c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
-  c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.065-.01),0,1);
+  c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
   c.niche=c.niche.map((v,i)=>clamp(v+(target[i]-v)*k,0,1));
   c.resting=slow*hungry*c.niche[3];
   if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
  }
  function filterFeed(c,dt){
-  if(c.niche[0]<.16||Math.hypot(c.vx,c.vy)>55)return;
+  if(c.niche[0]<.085||Math.hypot(c.vx,c.vy)>55)return;
   c.filterClock+=dt*(.4+c.niche[0]*2);
   if(c.filterClock<1)return;
   c.filterClock-=1;
@@ -89,7 +89,7 @@ function createWorld(seed=42){
  }
  function relations(dt){
   const byId=new Map(cells.filter(c=>c.m>=4).map(c=>[c.id,c]));
-  for(const c of byId.values()){c.partner=0;if(c.host&&!byId.has(c.host))c.host=0}
+  for(const c of byId.values()){c.partner=0;c.host=0}
   for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
    const a=cells[i],b=cells[j];if(a.team===b.team||a.m<4||b.m<4)continue;
    const d=dist(a,b),contact=r(a)+r(b);
@@ -224,7 +224,7 @@ function createWorld(seed=42){
    let big=a.m>b.m?a:b,small=big===a?b:a;
    if(big.team!==small.team&&big.m>small.m*1.18&&big.traits[1]>.18){
     let bite=Math.min(small.m,dt*(3+big.traits[1]*10+big.roles[1]*4)*(1-small.traits[2]*.55-small.roles[2]*.25));
-    small.m-=bite*(small.host===big.id?.55:1);small.damage=1;big.experience[1]=clamp(big.experience[1]+bite*.008,0,1);big.m=Math.min(180,big.m+bite*.65);big.energy=Math.min(big.m*2.7,big.energy+bite*3);
+    const consumed=bite*(small.host===big.id?.55:1);small.m-=consumed;small.damage=1;big.experience[1]=clamp(big.experience[1]+bite*.008,0,1);big.m=Math.min(180,big.m+consumed*.65);big.energy=Math.min(big.m*2.7,big.energy+consumed*3);
     big.traits[1]=clamp(big.traits[1]+bite*.009,0,1);
     if(small.m<4){if(big.team===1)stats.kills++;small.m=0}
    }

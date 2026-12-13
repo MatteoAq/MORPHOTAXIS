@@ -36,3 +36,22 @@ for(let i=0;i<1200;i++){tissue.physiology(donor,1/30,1,0);tissue.physiology(rece
 assert.ok(donor.roles[0]>receiver.roles[0]*1.5,"local light-dependent differentiation");
 assert.ok(ecology.cells.every(c=>[...c.adapt,...c.roles].every(x=>Number.isFinite(x)&&x>=0&&x<=1)),"bounded adaptations");
 console.log("PASS: baseline, nutrient renewal, chemical control, energy conservation, flow direction, local differentiation");
+
+const graph=createWorld(33);
+graph.cells.splice(1);graph.food.splice(0);
+const root=graph.cells[0];root.x=1200;root.y=900;root.m=120;root.energy=160;
+const child=graph.split(root,0);child.cd=0;child.m=60;child.energy=80;
+const grandchild=graph.split(child,0);
+const group=graph.topology().find(g=>g.team===1);
+assert.equal(group.members.length,3);assert.equal(group.depth,2);
+assert.equal(root.branch,3);assert.equal(child.branch,2);assert.equal(grandchild.depth,2);
+const link=graph.links[0];child.x=root.x+200;child.y=root.y;
+const before=Math.hypot(child.x-root.x,child.y-root.y);
+graph.mechanics(.05);
+assert.ok(Math.hypot(child.x-root.x,child.y-root.y)<before,"elastic correction");
+assert.ok(link.strain>0&&root.load>0,"mechanical load");
+for(let i=0;i<60;i++){child.x=root.x+400;child.y=root.y;graph.mechanics(.05)}
+assert.ok(!graph.links.includes(link)&&graph.stats.ruptures>0,"persistent tension ruptures bond");
+assert.ok(graph.topology().filter(g=>g.team===1).length>1,"rupture splits tissue");
+assert.ok(ecology.cells.every(c=>c.degree<=3&&Number.isFinite(c.load)),"bounded degree and finite load");
+console.log("PASS: recursive topology, elastic correction, stress rupture and component separation");

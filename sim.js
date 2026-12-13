@@ -73,16 +73,15 @@ function createWorld(seed=42){
   for(const l of links){if(l.a===b.id)l.a=a.id;if(l.b===b.id)l.b=a.id}
   if(a.team===1){stats.fusions++;if(cells.filter(p=>p.team===1&&p.m>=4).length<3)colonyEstablished=false}return true;
  }
- function physiology(c,dt,light,speed){
-  const k=1-Math.exp(-dt/22);
+ function physiology(c,dt,light,speed,k=1-Math.exp(-dt/22)){
   const a=c.adapt;a[0]+=(light-a[0])*k;a[1]+=(clamp(speed/100,0,1)-a[1])*k;a[2]+=(Math.max(c.damage,clamp(c.load*.4,0,1))-a[2])*k;a[3]+=(clamp(c.degree/3,0,1)-a[3])*k;
   // Differentiation responds to local function, not a class selection.
   const q=c.roles,t=c.traits;q[0]+=(t[0]*(.4+.6*a[0])-q[0])*k;q[1]+=(t[1]*(.5+.5*a[1])-q[1])*k;q[2]+=(t[2]*(.45+.35*a[2]+.2*a[3])-q[2])*k;
  }
  // Four independent continuous axes: filtration, parasitism, mutualism, quiescence.
- function ecologyTraits(c,dt,light,speed){
+ function ecologyTraits(c,dt,light,speed,k=1-Math.exp(-dt/18)){
   const slow=1-clamp(speed/55,0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
-  const organic=c.traits[0]+c.traits[1], k=1-Math.exp(-dt/18);
+  const organic=c.traits[0]+c.traits[1];
   for(let i=0;i<4;i++){const v=c.niche[i],target=clamp(c.experience[i]*.88+c.genome[i+3]*.12,0,1);c.niche[i]=clamp(v+(target-v)*k,0,1)}
   c.experience[0]=clamp(c.experience[0]+dt*(slow*.075*(.45+organic*.35)-.009),0,1);
   c.experience[1]=clamp(c.experience[1]-dt*.008,0,1);
@@ -92,13 +91,13 @@ function createWorld(seed=42){
   if(light>.4&&c.traits[0]>.24)c.traits[0]=clamp(c.traits[0]+dt*.006*light*(1-c.traits[0]),0,1);
   if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
  }
- function filterFeed(c,dt,query=null){
+ function filterFeed(c,dt,query=null,scratch){
   if(c.niche[0]<.085||Math.sqrt(c.vx*c.vx+c.vy*c.vy)>55)return;
   c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);
   if(c.filterClock<1)return;
   c.filterClock-=1;
   let p=null,best=Infinity,reach=r(c)+20+c.niche[0]*95;
-  for(const item of query?query(c,reach):food){if(item.mass<=0||item.type===2)continue;const d2=(item.x-c.x)**2+(item.y-c.y)**2;if(d2<reach*reach&&d2<best){p=item;best=d2}}
+  for(const item of query?query(c,reach,scratch):food){if(item.mass<=0||item.type===2)continue;const d2=(item.x-c.x)**2+(item.y-c.y)**2;if(d2<reach*reach&&d2<best){p=item;best=d2}}
   if(!p)return;
   let amount=Math.min(p.mass,.6+c.niche[0]*1.3);
   consume(c,{type:p.type,mass:amount});p.mass-=amount;if(p.mass<.05){p.mass=0;if(!query){const idx=food.indexOf(p);if(idx>=0)food.splice(idx,1)}}
@@ -106,13 +105,18 @@ function createWorld(seed=42){
   if(c.team===1)stats.filtered+=amount;
  }
  function spatial(items,size=180){
-  const grid=new Map();
-  for(const item of items){const x=Math.floor(item.x/size),y=Math.floor(item.y/size),key=x*4096+y;let bucket=grid.get(key);if(!bucket){bucket=[];grid.set(key,bucket)}bucket.push(item)}
-  return (p,radius)=>{const out=[];for(let x=Math.floor((p.x-radius)/size);x<=Math.floor((p.x+radius)/size);x++)for(let y=Math.floor((p.y-radius)/size);y<=Math.floor((p.y+radius)/size);y++){const bucket=grid.get(x*4096+y);if(bucket)out.push(...bucket)}return out}
+  // World-local, dense bucket storage. Keep query order and optional scratch arrays.
+  const nx=Math.ceil(W/size)+4,ny=Math.ceil(H/size)+4,grid=new Array(nx*ny),overflow=[];
+  for(const item of items){const x=Math.floor(item.x/size)+2,y=Math.floor(item.y/size)+2;if(x<0||y<0||x>=nx||y>=ny){overflow.push(item);continue}const i=x*ny+y;(grid[i]||(grid[i]=[])).push(item)}
+  return (p,radius,out=[])=>{out.length=0;
+   const x0=Math.max(0,Math.floor((p.x-radius)/size)+2),x1=Math.min(nx-1,Math.floor((p.x+radius)/size)+2),y0=Math.max(0,Math.floor((p.y-radius)/size)+2),y1=Math.min(ny-1,Math.floor((p.y+radius)/size)+2);
+   for(let x=x0;x<=x1;x++){const base=x*ny;for(let y=y0;y<=y1;y++){const bucket=grid[base+y];if(bucket)for(let i=0;i<bucket.length;i++)out.push(bucket[i])}}
+   for(const item of overflow)if(Math.abs(item.x-p.x)<=radius+size&&Math.abs(item.y-p.y)<=radius+size)out.push(item);return out;
+  }
  }
  function pairs(radius=190){
-  const near=spatial(cells);const out=[];
-  for(const a of cells)for(const b of near(a,radius))if(a.id<b.id&&(a.x-b.x)**2+(a.y-b.y)**2<=radius*radius)out.push([a,b]);
+  const near=spatial(cells);const out=[],scratch=[];
+  for(const a of cells)for(const b of near(a,radius,scratch))if(a.id<b.id&&(a.x-b.x)**2+(a.y-b.y)**2<=radius*radius)out.push([a,b]);
   return out;
  }
  function relaySignals(dt){
@@ -160,8 +164,8 @@ function createWorld(seed=42){
   }
   for(const c of byId.values()){if(!c.host)continue;const host=byId.get(c.host);if(!host||dist(c,host)>r(c)+r(host)+35)c.host=0}
  }
- function specialize(c,dt,light,threat){
-  const k=1-Math.exp(-dt/9), hungry=1-clamp(c.energy/(c.m*1.8),0,1);
+ function specialize(c,dt,light,threat,k=1-Math.exp(-dt/9)){
+  const hungry=1-clamp(c.energy/(c.m*1.8),0,1);
   // Overlapping functions, inferred from resource availability, load and local demand.
   const t=c.tissue;t[0]+=(light*c.traits[0]-t[0])*k;t[1]+=(clamp(c.throughput*.18+c.degree*.12,0,1)-t[1])*k;t[2]+=(clamp(threat*.65+c.load*.25+c.traits[2]*.2+c.chemical[1]*.55,0,1)-t[2])*k;t[3]+=(clamp((c.energy/(c.m*2.7))*(1-c.degree/4)+c.chemical[2]*.3,0,1)-t[3])*k;
   c.demand=clamp(c.demand+(hungry-c.demand)*k,0,1);
@@ -223,7 +227,7 @@ function createWorld(seed=42){
  }
  function network(dt,contacts=pairs()) {
   const map=new Map(cells.filter(c=>c.m>=4).map(c=>[c.id,c]));
-  for(const c of cells){c.degree=0;c.throughput*=Math.exp(-dt*2);}
+  const decay=Math.exp(-dt*2);for(const c of cells){c.degree=0;c.throughput*=decay;}
   for(const l of links){const a=map.get(l.a),b=map.get(l.b);if(a&&b){a.degree++;b.degree++;}}
   for(const l of links){
    const a=map.get(l.a),b=map.get(l.b);if(!a||!b)continue;
@@ -256,7 +260,8 @@ function createWorld(seed=42){
   const own=cells.filter(c=>c.team===1&&c.m>0), core=own[0];
   if(own.length>=3)colonyEstablished=true;
   relaySignals(dt);
-  const nearby=spatial(cells),nutrients=spatial(food),byId=new Map(cells.map(c=>[c.id,c])),adj=new Map();
+  const nearby=spatial(cells),nutrients=spatial(food),byId=new Map(cells.map(c=>[c.id,c])),adj=new Map(),cellScratch=[],foodScratch=[];
+  const smooth=1-Math.exp(-dt*3.5),physK=1-Math.exp(-dt/22),ecoK=1-Math.exp(-dt/18),tissueK=1-Math.exp(-dt/9);
   for(const l of links){for(const id of [l.a,l.b]){if(!adj.has(id))adj.set(id,[]);adj.get(id).push(l)}}
   for(const c of cells){
    if(c.m<=0)continue;
@@ -265,10 +270,10 @@ function createWorld(seed=42){
    if(c===core&&own.length<3&&input.target)steer(input.target.x,input.target.y,1.8);
    else {
     let best=null,score=0;
-    for(const p of nutrients(c,340)){if(p.mass<=0)continue;const d2=(p.x-c.x)**2+(p.y-c.y)**2;if(d2>115600)continue;let d=Math.sqrt(d2);let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
+    for(const p of nutrients(c,340,foodScratch)){if(p.mass<=0)continue;const d2=(p.x-c.x)**2+(p.y-c.y)**2;if(d2>115600)continue;let d=Math.sqrt(d2);let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
     if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-c.chemical[1]*.65)*(1-.75*illumination(c)*c.traits[0]));
     else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
-    for(const o of nearby(c,200)){
+    for(const o of nearby(c,200,cellScratch)){
      if(o===c||o.m<=0||o.team===c.team)continue;const d=dist(c,o);if(d>200)continue;
      if(o.m>c.m*1.15&&o.traits[1]>.22)threat=Math.max(threat,1-d/200);
      if(o.m>c.m*1.45&&c.niche[1]>.15&&c.traits[1]>.22)steer(o.x,o.y,1.3*c.niche[1]);
@@ -285,20 +290,19 @@ function createWorld(seed=42){
     if(other&&other.m>0){let d=dist(c,other),rest=(r(c)+r(other))*(l.rest||1.04);if(d>rest)steer(other.x,other.y,Math.min(2.4,(d-rest)/40));}}
    const speed=100*(1-.55*c.resting-.22*c.niche[0])*(1-.45*c.chemical[1])*(1-.38*c.traits[2])*(1+.35*c.adapt[1]-.22*c.roles[0]-.18*c.tissue[0]-.12*c.tissue[1])/Math.pow(c.m/22,.22);
    const a=Math.sqrt(ax*ax+ay*ay);if(a>1){ax/=a;ay/=a}
-   const smooth=1-Math.exp(-dt*3.5);
    c.vx+=(ax*speed-c.vx)*smooth;c.vy+=(ay*speed-c.vy)*smooth;
    const movement=Math.sqrt(c.vx*c.vx+c.vy*c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
    c.x=clamp(c.x+c.vx*dt,r(c),W-r(c));c.y=clamp(c.y+c.vy*dt,r(c),H-r(c));
    let light=illumination(c);
-   physiology(c,dt,light,movement);
-   ecologyTraits(c,dt,light,movement);
-   specialize(c,dt,light,threat);
+   physiology(c,dt,light,movement,physK);
+   ecologyTraits(c,dt,light,movement,ecoK);
+   specialize(c,dt,light,threat,tissueK);
    c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0])-(.43+c.m*.009)*(1-.75*c.resting)-movement*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15-.28*c.chemical[0]-.48*c.chemical[1]-.12*c.chemical[2]));
    if(c.team===1){stats.travel+=movement*dt;stats.light+=light*dt}
    if(c.energy<0){c.energy=0;c.m=Math.max(0,c.m-dt*.48)}
    solarGrowth(c,dt,light);
-   for(const p of nutrients(c,90)){if(p.mass>0&&dist(c,p)<r(c)+3){consume(c,p);p.mass=0}}
-   filterFeed(c,dt,nutrients);
+   for(const p of nutrients(c,90,foodScratch)){if(p.mass>0&&dist(c,p)<r(c)+3){consume(c,p);p.mass=0}}
+   filterFeed(c,dt,nutrients,foodScratch);
   }
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   const contacts=pairs(150);

@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const littleEndian=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
 const palette=[[126,184,108],[105,174,168],[186,135,105],[184,171,103]];
 function physiologyColor(p){
  const colors=[[126,184,108],[205,130,95],[111,166,205]],base=[111,159,153],v=p.traits,total=v.reduce((s,n)=>s+n,0),strength=Math.min(.94,total*.85);return base.map((n,i)=>Math.round(n*(1-strength)+strength*colors.reduce((s,c,j)=>s+c[i]*v[j],0)/Math.max(.001,total)));
@@ -79,13 +80,34 @@ function organContour(parts,bonds,zoom,previous=null){
  // not enter the path. Packed directed edges avoid allocating an object per side.
  const stride=nx+1,edges=new Uint8Array(stride*(ny+1)),starts=[];
  function mark(v,bit){if(!edges[v])starts.push(v);edges[v]|=bit}
- for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
+ // Each byte is 0 or 1. Scan four samples at a time; a word with no
+ // exposed side cannot contribute to a contour. Preserve row-major edge
+ // insertion order, including ambiguous diagonal contacts.
+ if(littleEndian){const words=new Uint32Array(mask.buffer,mask.byteOffset,mask.byteLength/4),pitch=nx/4;
+ for(let j=1;j<ny-1;j++)for(let i=0;i<pitch;i++){const k=i+j*pitch,v=words[k];if(!v)continue;
+  const top=v&~words[k-pitch],bottom=v&~words[k+pitch],left=v&~((v<<8)|(i?words[k-1]>>>24:0)),right=v&~((v>>>8)|(i+1<pitch?words[k+1]<<24:0));
+  let bits=top|bottom|left|right;while(bits){const bit=bits&-bits,offset=(31-Math.clz32(bit))>>>3,a=i*4+offset+j*stride,b=a+1,c=b+stride,d=a+stride;
+   if(top&bit)mark(a,1);if(right&bit)mark(b,2);if(bottom&bit)mark(c,4);if(left&bit)mark(d,8);bits^=bit;
+  }
+ }
+ }else{
+  // The byte-alignment trick is little-endian; preserve the scalar reference
+  // on other architectures.
+  for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
+ }
  const path=new Path2D();let vertices=0;
  for(const first of starts)while(edges[first]){let a=first,last=0,firstDir=0,closed=false;const turns=[];
   do{const bits=edges[a],dir=bits&1?1:bits&2?2:bits&8?8:bits&4?4:0;if(!dir)break;if(!firstDir)firstDir=dir;if(dir!==last)turns.push(a);last=dir;edges[a]&=~dir;a+=dir===1?1:dir===2?stride:dir===4?-1:-stride;if(a===first){closed=true;break}}while(true);
   if(!closed)continue;if(last===firstDir)turns.shift();if(turns.length<3)continue;
-  const v=turns.map(p=>[(ix+p%stride)*cell,(iy+Math.floor(p/stride))*cell]);vertices+=v.length;
-  const smooth=v.map((p,i)=>{const a=v[(i+v.length-1)%v.length],b=v[(i+1)%v.length],d1=Math.hypot(p[0]-a[0],p[1]-a[1]),d2=Math.hypot(b[0]-p[0],b[1]-p[1]),k1=Math.min(.22,cell*.65/Math.max(cell,d1)),k2=Math.min(.22,cell*.65/Math.max(cell,d2));return [p[0]+(a[0]-p[0])*k1+(b[0]-p[0])*k2,p[1]+(a[1]-p[1])*k1+(b[1]-p[1])*k2]});const prev=smooth[smooth.length-1];path.moveTo((prev[0]+smooth[0][0])/2,(prev[1]+smooth[0][1])/2);for(let i=0;i<smooth.length;i++){const a=smooth[i],b=smooth[(i+1)%smooth.length];path.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}path.closePath();
+  const n=turns.length;vertices+=n;
+  // Contour runs are axis-aligned. Use scalar coordinates rather than
+  // allocating two arrays of point objects and evaluating two hypot per turn.
+  const xy=new Float64Array(n*2);
+  for(let i=0;i<n;i++){const a=turns[(i+n-1)%n],p=turns[i],b=turns[(i+1)%n],ax=(ix+a%stride)*cell,ay=(iy+Math.floor(a/stride))*cell,px=(ix+p%stride)*cell,py=(iy+Math.floor(p/stride))*cell,bx=(ix+b%stride)*cell,by=(iy+Math.floor(b/stride))*cell;
+   const k1=Math.min(.22,cell*.65/Math.max(cell,Math.abs(px-ax)+Math.abs(py-ay))),k2=Math.min(.22,cell*.65/Math.max(cell,Math.abs(bx-px)+Math.abs(by-py)));
+   xy[2*i]=px+(ax-px)*k1+(bx-px)*k2;xy[2*i+1]=py+(ay-py)*k1+(by-py)*k2;
+  }
+  path.moveTo((xy[2*n-2]+xy[0])/2,(xy[2*n-1]+xy[1])/2);for(let i=0;i<n;i++){const a=2*i,b=2*((i+1)%n);path.quadraticCurveTo(xy[a],xy[a+1],(xy[a]+xy[b])/2,(xy[a+1]+xy[b+1])/2)}path.closePath();
  }
  return {path,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives},rebuilt,reused};
 }

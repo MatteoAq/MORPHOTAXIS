@@ -10,6 +10,7 @@ import argparse, json, os, re, statistics
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('fixture', type=Path)
 parser.add_argument('--baseline', type=Path)
+parser.add_argument('--candidate', type=Path, help='compare an isolated candidate renderer without changing the game')
 parser.add_argument('--seconds', type=float, default=3)
 parser.add_argument('--zoom', type=float, default=.53)
 parser.add_argument('--screenshot', type=Path)
@@ -23,11 +24,11 @@ if args.seconds < 1 or args.zoom <= 0:
 r = Path(__file__).parent
 source = (r / 'live.html').read_text()
 data = json.loads(args.fixture.read_text())
-if sum((bool(args.baseline),args.retention_sweep,args.policy_sweep))>1:
+if sum((bool(args.baseline),bool(args.candidate),args.retention_sweep,args.policy_sweep))>1:
     parser.error('select only one comparison mode')
 variants = (['adaptive','brief','patient','retained','retained','patient','brief','adaptive'] if args.policy_sweep else
             ['adaptive','direct','retained','retained','direct','adaptive'] if args.retention_sweep else
-            ['old','new','new','old'] if args.baseline else ['new','new'])
+            ['old','new','new','old'] if args.baseline or args.candidate else ['new','new'])
 results = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM', '/usr/bin/chromium'), headless=True, args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -37,7 +38,8 @@ with sync_playwright() as p:
     for variant in variants:
         def inline(m):
             name = m[1]
-            path = args.baseline if variant == 'old' and name == 'tissue-render.js' else r / name
+            path = (args.baseline if variant == 'old' else args.candidate) if name == 'tissue-render.js' else None
+            path = path or r / name
             code = path.read_text()
             if name == 'tissue-render.js' and (args.retention_sweep or args.policy_sweep):
                 if variant == 'direct':

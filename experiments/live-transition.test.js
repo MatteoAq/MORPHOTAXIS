@@ -22,13 +22,13 @@ assert.equal(live.stage,'tissue');assert.equal(w.time,source.time);assert.deepEq
 const before=w.totals();near(before.mass,sum(source.cells,c=>c.m));near(before.energy,sum(source.cells,c=>c.energy));assert.equal(before.cellEquivalents,source.cells.length);
 for(const p of w.patches){const m=source.cells.filter(c=>p.members.includes(c.id));for(let j=0;j<7;j++)near(p.genome[j]*p.mass,sum(m,c=>c.genome[j]*c.m));for(let j=0;j<4;j++)near(p.niche[j]*p.mass,sum(m,c=>c.niche[j]*c.m));for(let j=0;j<3;j++)near(p.intake[j],sum(m,c=>c.intake[j]));near(p.vx*p.mass,sum(m,c=>c.vx*c.m));assert.equal(p.generation,Math.max(...m.map(c=>c.generation)))}
 const frozen=JSON.stringify(source.cells);for(let i=0;i<600;i++)live.step(1/60);assert.equal(JSON.stringify(source.cells),frozen);near(w.time,source.time+10);
-const after=w.totals(),l=w.ledger;near(after.mass,before.mass+l.foodMass+l.solarMass-l.starvation);near(after.energy,before.energy+l.foodEnergy+l.solar-l.metabolism-l.growthEnergy-l.overflow);
+const after=w.totals(),l=w.ledger;near(after.mass,before.mass+l.foodMass+l.solarMass-l.starvation-l.predationWaste);near(after.energy,before.energy+l.foodEnergy+l.solar+l.predationEnergy-l.metabolism-l.growthEnergy-l.overflow);
 assert.ok(w.patches.some(p=>p.team===1&&p.mass>0));assert.equal(live.transition.cells,source.cells.length);assert.equal(live.transition.patches,before.active);
 console.log('PASS natural transition',live.transition,'after 10 s',after);
 
 const own=()=>w.patches.filter(p=>p.team===1&&p.mass>0),ownBefore=own().length,ownMass=sum(own(),p=>p.mass);
 for(let i=0;i<120*60;i++){if(i%240===0&&own().length){const c=own().reduce((a,b)=>a.mass>b.mass?a:b),l=w.lights.reduce((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)<Math.hypot(b.x-c.x,b.y-c.y)?a:b);w.signals.splice(0);w.mark(l.x,l.y,0);w.mark(c.x,c.y,4)}live.step(1/60)}
-const grown=w.totals();near(grown.mass,before.mass+l.foodMass+l.solarMass-l.starvation);assert.ok(Math.abs(grown.energy-before.energy-l.foodEnergy-l.solar+l.metabolism+l.growthEnergy+l.overflow)<1e-5);
+const grown=w.totals();near(grown.mass,before.mass+l.foodMass+l.solarMass-l.starvation-l.predationWaste);assert.ok(Math.abs(grown.energy-before.energy-l.foodEnergy-l.solar-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow)<1e-5);
 assert.ok(w.growthStats.ownBirths>0&&own().length>ownBefore&&sum(own(),p=>p.mass)>ownMass,'natural post-transition growth');
 assert.ok(w.patches.every(p=>p.mass<=Math.max(180,p.initialMass*1.65)+1e-7));
 assert.equal(JSON.stringify(source.cells),frozen);

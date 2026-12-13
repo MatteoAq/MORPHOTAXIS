@@ -16,6 +16,7 @@ function createWorld(seed=42){
  function pellet(x=rand()*W,y=rand()*H,type=Math.floor(rand()*3),mass=1.5+rand()*2){food.push({x,y,type,mass,phase:rand()*6.28})}
  function consume(c,p){
   const k=p.type,m=p.mass; c.m+=m*.67;
+  if(c.m>180){c.energy+= (c.m-180)*1.5;c.m=180}
   c.energy=Math.min(c.m*2.7,c.energy+m*[4.6,6.8,1.3][k]);
   for(let i=0;i<3;i++)c.traits[i]=clamp(c.traits[i]+(i===k?.034:-.009)*m/2,0,1);
   if(c.team===1)stats.eaten[k]+=m;
@@ -51,7 +52,7 @@ function createWorld(seed=42){
    if(c.m<=0)continue;
    c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
    let ax=0,ay=0; const steer=(x,y,k)=>{let dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
-   if(c===core&&input.target)steer(input.target.x,input.target.y,1.8);
+   if(c===core&&own.length<3&&input.target)steer(input.target.x,input.target.y,1.8);
    else {
     let best=null,score=0;
     for(const p of food){let d=dist(c,p);if(d>340)continue;let v=(1+c.traits[p.type]*2)/(d+25);if(v>score){best=p;score=v}}
@@ -102,7 +103,9 @@ function createWorld(seed=42){
   for(let i=cells.length-1;i>=0;i--)if(cells[i].m<=0)cells.splice(i,1);
   const ids=new Set(cells.map(c=>c.id)),seen=new Set();
   for(let i=links.length-1;i>=0;i--){let l=links[i],key=[l.a,l.b].sort().join(":");if(l.a===l.b||!ids.has(l.a)||!ids.has(l.b)||seen.has(key))links.splice(i,1);else seen.add(key)}
-  if(food.length<650&&rand()<dt*12)pellet();
+  const replenish=Math.min(45,Math.max(0,(560-food.length)*.13));
+  for(let n=replenish*dt;n>0;n--){if(rand()<Math.min(1,n))pellet()}
+  for(const c of cells){c.x=clamp(c.x,r(c),W-r(c));c.y=clamp(c.y,r(c),H-r(c))}
   if(cells.length<65&&rand()<dt*.8)cell(rand()*W,rand()*H,2+Math.floor(rand()*7),12+rand()*19,[rand()*.45,rand()*.45,rand()*.45],30);
  }
  cell(W/2,H/2,1,22,[.12,.12,.12],46);

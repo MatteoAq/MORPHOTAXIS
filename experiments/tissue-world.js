@@ -147,6 +147,7 @@ function createTissueWorld(model,environment={}){
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
  const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0};
+ const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0};
  const MAX_PATCHES=600;
  const organs=[];let nextOrgans=time+.5;
  const organTransport=createOrganTransport(patches,edges,organs,environment.organTransport!==false);
@@ -257,7 +258,7 @@ function createTissueWorld(model,environment={}){
   p.experience[0]=clamp(p.experience[0]+dt*(slow*.018*(.45+organic*.35)-.006),0,1);
   p.experience[1]=clamp(p.experience[1]-dt*.008,0,1);p.experience[2]=clamp(p.experience[2]-dt*.012,0,1);
  }
- function pursuitFields(){
+ function pursuitFieldsFine(){
   const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map();
   for(const p of patches){if(p.mass<=0)continue;const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p)}
   for(const p of patches){if(p.mass<=0)continue;let x=0,y=0;p.threat=0;const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size);
@@ -268,6 +269,24 @@ function createTissueWorld(model,environment={}){
     else if(canHunt(p,q)&&p.energy<p.mass*.95)k=f*.85*p.traits[1]*(1-p.energy/(p.mass*2.7));
     x+=dx/d*k;y+=dy/d*k;
    }out.set(p.id,[x,y]);
+  }return out;
+ }
+ // Shared spatial perception: each compact team-local region enumerates foreign
+ // candidates once. Distances, hunger, size ratios and avoidance remain per tissue.
+ function pursuitFields(){
+  if(environment.organPhysics===false||patches.length<24)return pursuitFieldsFine();
+  const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map(),teams=new Set(),active=[];
+  for(const p of patches){if(p.mass<=0)continue;p.threat=0;active.push(p);teams.add(p.team);const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p)}
+  if(teams.size<2){physicsStats.uniformSkips+=active.length;return out}
+  const regions=new Array(cols*rows);
+  for(const p of active){const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size),key=cx+cy*cols;let region=regions[key];if(!region){region=new Map();regions[key]=region}let candidates=region.get(p.team);
+   if(!candidates){candidates=[];for(let j=Math.max(0,cy-1);j<=Math.min(rows-1,cy+1);j++)for(let i=Math.max(0,cx-1);i<=Math.min(cols-1,cx+1);i++)for(const q of grid[i+j*cols]||[])if(q.team!==p.team)candidates.push(q);region.set(p.team,candidates);physicsStats.regionQueries++;physicsStats.candidates+=candidates.length}
+   let x=0,y=0;for(const q of candidates){const dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy;if(d2<1||d2>size*size)continue;
+    const d=Math.sqrt(d2),f=1-d/size;let k=0;
+    if(canHunt(q,p)){p.threat=Math.max(p.threat,f);k=-f*(1.5+.85*q.traits[1])*(1-.35*p.chemical[1])*(p.team===1?.26:1);}
+    else if(canHunt(p,q)&&p.energy<p.mass*.95)k=f*.85*p.traits[1]*(1-p.energy/(p.mass*2.7));
+    x+=dx/d*k;y+=dy/d*k;
+   }physicsStats.localCandidates+=candidates.length;if(x||y)out.set(p.id,[x,y]);
   }return out;
  }
  function bite(a,b,dt){
@@ -376,7 +395,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

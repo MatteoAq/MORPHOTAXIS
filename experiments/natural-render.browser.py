@@ -44,10 +44,12 @@ with sync_playwright() as p:
                     old = 'if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;'
                     assert code.count(old) == 1
                     code = code.replace(old, 'if(true){directRemaining=0;saved=null;stats.directFrames++;')
-                elif variant in ('brief','patient'):
-                    old = '++streak>=3){directRemaining=8;'
+                elif variant in ('adaptive','brief','patient'):
+                    old = '++streak>=3){directRemaining=4;'
                     assert code.count(old) == 1
-                    code = code.replace(old, '++streak>='+('3' if variant=='brief' else '5')+'){directRemaining=4;')
+                    threshold = '5' if variant == 'patient' else '3'
+                    burst = '8' if variant == 'adaptive' else '4'
+                    code = code.replace(old, '++streak>='+threshold+'){directRemaining='+burst+';')
                 elif variant == 'retained':
                     old = 'if(options.adaptiveDirect!==false){'
                     assert code.count(old) == 1

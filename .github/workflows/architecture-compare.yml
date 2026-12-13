@@ -1,0 +1,44 @@
+name: Paired cellular and tissue architecture benchmark
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/architecture-compare.yml'
+      - 'experiments/cell-checkpoint.js'
+      - 'experiments/architecture-compare.browser.py'
+permissions:
+  contents: read
+concurrency:
+  group: morphotaxis-paired-architecture
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        age: [49, 169]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium driver
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Replay identical growth and compare complete live frames (ABBA)
+        run: |
+          set -o pipefail
+          mkdir -p architecture-audit
+          python experiments/architecture-compare.browser.py --age ${{ matrix.age }} --seconds 6 | tee architecture-audit/benchmark.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-paired-${{ matrix.age }}
+          path: architecture-audit/
+          if-no-files-found: warn
+          retention-days: 7

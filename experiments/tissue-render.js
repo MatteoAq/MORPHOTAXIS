@@ -108,12 +108,18 @@ function organContour(parts,bonds,zoom,previous=null,crop=null,pixelStep=3){
  // Join all local occupancy blocks before tracing. Internal block edges do
  // not enter the path. Packed directed edges avoid allocating an object per side.
  const stride=nx+1,edges=new Uint8Array(stride*(ny+1)),starts=[];
+ // A solitary primitive has no occupied samples outside its conservative
+ // paint bounds. Keep the same world lattice, traversal order and contour.
+ const only=primitives.size===1?primitives.values().next().value:null;
+ const scanY0=only?Math.max(1,only.y0-iy):1,scanY1=only?Math.min(ny-1,only.y1-iy+1):ny-1;
+ const scanX0=only?Math.max(1,only.x0-ix):1,scanX1=only?Math.min(nx-1,only.x1-ix+1):nx-1;
  function mark(v,bit){if(!edges[v])starts.push(v);edges[v]|=bit}
  // Each byte is 0 or 1. Scan four samples at a time; a word with no
  // exposed side cannot contribute to a contour. Preserve row-major edge
  // insertion order, including ambiguous diagonal contacts.
  if(littleEndian){const words=new Uint32Array(mask.buffer,mask.byteOffset,mask.byteLength/4),pitch=nx/4;
- for(let j=1;j<ny-1;j++)for(let i=0;i<pitch;i++){const k=i+j*pitch,v=words[k];if(!v)continue;
+ const firstWord=only?Math.floor(scanX0/4):0,lastWord=only?Math.ceil(scanX1/4):pitch;
+ for(let j=scanY0;j<scanY1;j++)for(let i=firstWord;i<lastWord;i++){const k=i+j*pitch,v=words[k];if(!v)continue;
   const top=v&~words[k-pitch],bottom=v&~words[k+pitch],left=v&~((v<<8)|(i?words[k-1]>>>24:0)),right=v&~((v>>>8)|(i+1<pitch?words[k+1]<<24:0));
   let bits=top|bottom|left|right;while(bits){const bit=bits&-bits,offset=(31-Math.clz32(bit))>>>3,a=i*4+offset+j*stride,b=a+1,c=b+stride,d=a+stride;
    if(top&bit)mark(a,1);if(right&bit)mark(b,2);if(bottom&bit)mark(c,4);if(left&bit)mark(d,8);bits^=bit;
@@ -122,7 +128,7 @@ function organContour(parts,bonds,zoom,previous=null,crop=null,pixelStep=3){
  }else{
   // The byte-alignment trick is little-endian; preserve the scalar reference
   // on other architectures.
-  for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
+  for(let j=scanY0;j<scanY1;j++)for(let i=scanX0;i<scanX1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
  }
  const loops=[];let vertices=0;
  for(const first of starts)while(edges[first]){let a=first,last=0,firstDir=0,closed=false;const turns=[];
@@ -241,10 +247,8 @@ function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density,staticOnly=false,or
   const color=viewMode?palette[p.role]||palette[1]:palette[p.traits.indexOf(Math.max(...p.traits))===1?2:p.traits[0]>=p.traits[2]?0:1];
   // A single functional core stays readable under high density. Fine anatomy
   // fades in only when projected detail is high enough to distinguish it.
-  // Secondary anatomy fades by the projected minor radius; keep cores and inspection exact.
-  const rich=a*smoothstep(.18,.65,a)*(viewMode?1:smoothstep(16,24,q.ry*zoom));
+  const rich=a*smoothstep(.18,.65,a);
   oval(batch(color,a*(.44+.16*energy)),q,0,0,q.rx*.16,q.ry*.17);
-  if(rich===0)continue;
   // Layered translucent cross-sections restore local volume without a gradient per lobe.
   oval(batch(color,rich*.18),q,-q.rx*.07,-q.ry*.10,q.rx*.77,q.ry*.70);
   oval(batch(color,rich*.12),q,-q.rx*.12,-q.ry*.19,q.rx*.48,q.ry*.39);
@@ -298,10 +302,10 @@ function organContourPitch(parts,zoom,size,inspect){
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null){
  const {x,y,zoom}=camera,{w,h}=viewport,g=new Map(),teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  const lod=new Map(),organSizes=new Map();let count=0,links=0;
- function group(p){let a=teams.get(p.team);if(!a){a={outer:new Path2D(),inner:new Path2D(),regions:new Map(),parts:[],bonds:[],veins:new Path2D(),damage:new Path2D(),guard:new Path2D()};teams.set(p.team,a)}return a}
- function region(a,p){const key=p.organ==null?'p'+p.id:'o'+p.role+':'+p.organ;let r=a.regions.get(key);if(!r){r={path:new Path2D(),mass:0,energy:0,traits:[0,0,0],role:p.role,x:0,y:0,n:0,parts:[],bonds:[]};a.regions.set(key,r)}return r}
+ function group(p){let a=teams.get(p.team);if(!a){a={regions:new Map(),parts:[],bonds:[],veins:new Path2D(),damage:new Path2D(),guard:new Path2D()};teams.set(p.team,a)}return a}
+ function region(a,p){const key=p.organ==null?'p'+p.id:'o'+p.role+':'+p.organ;let r=a.regions.get(key);if(!r){r={mass:0,energy:0,traits:[0,0,0],role:p.role,parts:[],bonds:[]};a.regions.set(key,r)}return r}
  function ellipse(path,q,f){path.moveTo(q.x+Math.cos(q.angle)*q.rx*f,q.y+Math.sin(q.angle)*q.rx*f);path.ellipse(q.x,q.y,q.rx*f,q.ry*f,q.angle,0,TAU);path.closePath()}
- function include(q){const p=q.p;if(lod.has(p.id))return;const a=group(p),r=region(a,p);lod.set(p.id,r);a.parts.push(q);r.parts.push(q);r.mass+=p.mass;r.energy+=p.energy;r.x+=p.x*p.mass;r.y+=p.y*p.mass;r.n++;for(let i=0;i<3;i++)r.traits[i]+=p.traits[i]*p.mass;
+ function include(q){const p=q.p;if(lod.has(p.id))return;const a=group(p),r=region(a,p);lod.set(p.id,r);a.parts.push(q);r.parts.push(q);r.mass+=p.mass;r.energy+=p.energy;for(let i=0;i<3;i++)r.traits[i]+=p.traits[i]*p.mass;
   if(!staticOnly){if(p.damage>.08)ellipse(a.damage,q,1.025);if(p.chemical?.[1]>.08)ellipse(a.guard,q,1.08)}
  }
  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);const key=q.renderOrganKey=organKey(p);if(key!==null)organSizes.set(key,(organSizes.get(key)||0)+1);if(visible(q,q.rx*1.2)){count++;include(q)}}

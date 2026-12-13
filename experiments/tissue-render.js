@@ -39,6 +39,10 @@ function drawRelations(ctx,g,visible,zoom,t){
 }
 // Vector boundary extraction from a bounded geometric occupancy grid. The grid
 // is transient geometry, never a bitmap or texture drawn to the screen.
+function pathForLoops(loops){
+ const path=new Path2D();for(const a of loops){const n=a.length;path.moveTo((a[n-2]+a[0])/2,(a[n-1]+a[1])/2);for(let i=0;i<n;i+=2){const j=(i+2)%n;path.quadraticCurveTo(a[i],a[i+1],(a[i]+a[j])/2,(a[i+1]+a[j+1])/2)}path.closePath()}return path;
+}
+function vectorPath(vector){return vector.path||(vector.path=pathForLoops(vector.loops))}
 function organContour(parts,bonds,zoom,previous=null,crop=null){
  if(!parts.length)return null;
  const cell=clamp(3/zoom,1.2,12),block=32,quant=cell/4,snap=v=>Math.round(v/quant)*quant;
@@ -75,7 +79,7 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
  }}
  if(overlap){const limit=dirty.length*.6;for(const [k,p] of primitives){if(rebuilt>limit)break;const old=previous.primitives.get(k);if(old!==p){invalidate(old);invalidate(p)}}if(rebuilt<=limit)for(const [k,p] of previous.primitives){if(rebuilt>limit)break;if(!primitives.has(k))invalidate(p)}}else rebuilt=dirty.length;
  const full=!overlap||rebuilt>dirty.length*.6;
- if(!full&&!rebuilt&&same&&previous.path)return {path:previous.path,loops:previous.loops,vertices:previous.vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{...previous,primitives},rebuilt:0,reused:dirty.length,painted:0,skipped:primitives.size,shifted:false};
+ if(!full&&!rebuilt&&same&&previous.vector)return {get path(){return vectorPath(previous.vector)},loops:previous.loops,vertices:previous.vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{...previous,primitives},rebuilt:0,reused:dirty.length,painted:0,skipped:primitives.size,shifted:false};
  if(full){mask=new Uint8Array(nx*ny);rebuilt=dirty.length}else{
   mask=same?previous.mask.slice():new Uint8Array(nx*ny);
   if(!same){const x0=Math.max(ix,previous.ix),x1=Math.min(ix+nx,previous.ix+previous.nx),y0=Math.max(iy,previous.iy),y1=Math.min(iy+ny,previous.iy+previous.ny);
@@ -120,7 +124,7 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
   // on other architectures.
   for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=i+j*nx;if(!mask[k])continue;const a=i+j*stride,b=a+1,c=b+stride,d=a+stride;if(!mask[k-nx])mark(a,1);if(!mask[k+1])mark(b,2);if(!mask[k+nx])mark(c,4);if(!mask[k-1])mark(d,8)}
  }
- const path=new Path2D(),loops=[];let vertices=0;
+ const loops=[];let vertices=0;
  for(const first of starts)while(edges[first]){let a=first,last=0,firstDir=0,closed=false;const turns=[];
   do{const bits=edges[a],dir=bits&1?1:bits&2?2:bits&8?8:bits&4?4:0;if(!dir)break;if(!firstDir)firstDir=dir;if(dir!==last)turns.push(a);last=dir;edges[a]&=~dir;a+=dir===1?1:dir===2?stride:dir===4?-1:-stride;if(a===first){closed=true;break}}while(true);
   if(!closed)continue;if(last===firstDir)turns.shift();if(turns.length<3)continue;
@@ -132,9 +136,12 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
    const k1=Math.min(.22,cell*.65/Math.max(cell,Math.abs(px-ax)+Math.abs(py-ay))),k2=Math.min(.22,cell*.65/Math.max(cell,Math.abs(bx-px)+Math.abs(by-py)));
    xy[2*i]=px+(ax-px)*k1+(bx-px)*k2;xy[2*i+1]=py+(ay-py)*k1+(by-py)*k2;
   }
-  loops.push(xy);path.moveTo((xy[2*n-2]+xy[0])/2,(xy[2*n-1]+xy[1])/2);for(let i=0;i<n;i++){const a=2*i,b=2*((i+1)%n);path.quadraticCurveTo(xy[a],xy[a+1],(xy[a]+xy[b])/2,(xy[a+1]+xy[b+1])/2)}path.closePath();
+  loops.push(xy);
  }
- return {path,loops,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives,path,loops,vertices},rebuilt,reused,painted,skipped,shifted:!same&&!full};
+ // Materialize the exact Canvas path only if it is actually drawn. Dense
+ // overview rendering may use a much smaller display path or the GPU loops.
+ const vector={loops,path:null};
+ return {get path(){return vectorPath(vector)},loops,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives,vector,loops,vertices},rebuilt,reused,painted,skipped,shifted:!same&&!full};
 }
 function drawOrganLabels(ctx,world,g,camera,viewport){
  const {x,y,zoom}=camera,{w,h}=viewport;
@@ -204,7 +211,10 @@ function membraneLOD(shape,zoom,density){
   const n=a.length,b=new Float64Array(n),cx=(x0+x1)/2,cy=(y0+y1)/2;for(let i=0;i<n;i+=2){b[i]=cx+(a[i]-cx)*f;b[i+1]=cy+(a[i+1]-cy)*f}loops.push(b);reduced++;
  }
  let result=shape;
- if(omitted||reduced){const path=new Path2D();let vertices=0;for(const a of loops){const n=a.length;vertices+=n/2;path.moveTo((a[n-2]+a[0])/2,(a[n-1]+a[1])/2);for(let i=0;i<n;i+=2){const j=(i+2)%n;path.quadraticCurveTo(a[i],a[i+1],(a[i]+a[j])/2,(a[i+1]+a[j+1])/2)}path.closePath()}result={...shape,path,loops,vertices,omitted,reduced}}
+ if(omitted||reduced){const vector={loops,path:null},vertices=loops.reduce((n,a)=>n+a.length/2,0);
+  // Inherit the exact geometry and bounds without spreading its lazy getter.
+  result=Object.create(shape,{path:{get:()=>vectorPath(vector),enumerable:true},loops:{value:loops,enumerable:true},vertices:{value:vertices,enumerable:true},omitted:{value:omitted,enumerable:true},reduced:{value:reduced,enumerable:true}});
+ }
  membraneLODCache.set(shape,{zoom,limit,result});return result;
 }
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null){
@@ -226,7 +236,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
   function outline(key,parts,bonds){if(!parts.length)return null;used.add(key);let c=cache.get(key);const screen={x0:x-w/zoom/2,y0:y-h/zoom/2,x1:x+w/zoom/2,y1:y+h/zoom/2},margin=24/zoom;
    const outside=c?.crop&&(screen.x0<c.crop.x0+margin||screen.y0<c.crop.y0+margin||screen.x1>c.crop.x1-margin||screen.y1>c.crop.y1-margin);
    const changed=!c||outside||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
-   if(changed){let crop=null,v=organContour(parts,bonds,zoom,c?.field);if(!v){const pad=96/zoom;crop=!outside&&c?.crop?c.crop:{x0:screen.x0-pad,y0:screen.y0-pad,x1:screen.x1+pad,y1:screen.y1+pad};v=organContour(parts,bonds,zoom,c?.field,crop)}if(!v){crop=null;const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,crop,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
+   if(changed){let crop=null,v=organContour(parts,bonds,zoom,c?.field);if(!v){const pad=96/zoom;crop=!outside&&c?.crop?c.crop:{x0:screen.x0-pad,y0:screen.y0-pad,x1:screen.x1+pad,y1:screen.y1+pad};v=organContour(parts,bonds,zoom,c?.field,crop)}if(!v){crop=null;const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c=Object.assign(v,{crop,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t});cache.set(key,c)}return c;
   }
   const display=q=>q&&!viewMode?membraneLOD(q,zoom,count):q,shape=display(outline('team'+team,a.parts,a.bonds));if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[112,169,154]:[89,121,119];
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));pigments.push({shape:q,colors:[c.map(v=>Math.min(255,v+15)),c,c.map(v=>Math.round(v*.65))]})}

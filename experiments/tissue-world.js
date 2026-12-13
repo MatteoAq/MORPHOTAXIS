@@ -79,6 +79,41 @@ function createTissueWorld(model,environment={}){
    if(p.growth>=3){if(!bud(p)){growthStats.blocked++;p.growth=0}}
   }
  }
+ // Approximate convex membrane contact using five separating axes. Linked lobes
+ // may overlap to form a continuous tissue; unrelated organisms resist overlap.
+ function contactGeometry(p){
+  const r=4.1*Math.sqrt(p.mass),ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2),rx=r*Math.sqrt(ratio),ry=r/Math.sqrt(ratio),co=Math.cos(p.angle||0),si=Math.sin(p.angle||0);
+  return {p,rx,ry,co,si,hx:Math.hypot(rx*co,ry*si)*1.04,hy:Math.hypot(rx*si,ry*co)*1.04};
+ }
+ function support(g,x,y){return Math.hypot(g.rx*(g.co*x+g.si*y),g.ry*(g.co*y-g.si*x))}
+ function confine(g){const p=g.p,hx=Math.min(W/2,g.hx),hy=Math.min(H/2,g.hy);p.x=clamp(p.x,hx,W-hx);p.y=clamp(p.y,hy,H-hy)}
+ function resolveContacts(){
+  const list=patches.filter(p=>p.mass>0).map(contactGeometry),linked=new Set();
+  for(const e of edges)if(patches[e.a].mass>0&&patches[e.b].mass>0)linked.add(Math.min(e.a,e.b)*MAX_PATCHES+Math.max(e.a,e.b));
+  const cellSize=110,cols=Math.ceil(W/cellSize)+1,rows=Math.ceil(H/cellSize)+1;
+  for(let pass=0;pass<2;pass++){
+   const grid=new Array(cols*rows);let maxPenetration=0;
+   for(const g of list){confine(g);const p=g.p;g.x0=Math.max(0,Math.floor((p.x-g.hx)/cellSize));g.x1=Math.min(cols-1,Math.floor((p.x+g.hx)/cellSize));g.y0=Math.max(0,Math.floor((p.y-g.hy)/cellSize));g.y1=Math.min(rows-1,Math.floor((p.y+g.hy)/cellSize));
+    for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++){const k=x+y*cols;(grid[k]||(grid[k]=[])).push(g)}
+   }
+   for(let k=0;k<grid.length;k++){const bucket=grid[k];if(!bucket)continue;const gx=k%cols,gy=Math.floor(k/cols);
+    for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++){
+     const a=bucket[i],b=bucket[j],A=a.p,B=b.p;if(gx!==Math.max(a.x0,b.x0)||gy!==Math.max(a.y0,b.y0))continue;
+     const dx=B.x-A.x,dy=B.y-A.y;if(Math.abs(dx)>=a.hx+b.hx||Math.abs(dy)>=a.hy+b.hy)continue;
+     const d=Math.hypot(dx,dy),factor=linked.has(Math.min(A.id,B.id)*MAX_PATCHES+Math.max(A.id,B.id))?.68:1.04;
+     let nx=d>1e-8?dx/d:Math.cos(A.id*2.39996+B.id),ny=d>1e-8?dy/d:Math.sin(A.id*2.39996+B.id);
+     let depth=(support(a,nx,ny)+support(b,nx,ny))*factor-d;if(depth<=.15)continue;
+     // Principal directions reduce false contact between elongated tissues.
+     for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){const projection=dx*x+dy*y,overlap=(support(a,x,y)+support(b,x,y))*factor-Math.abs(projection);if(overlap<depth){depth=overlap;nx=projection<0?-x:x;ny=projection<0?-y:y}if(depth<=.15)break}
+     if(depth<=.15)continue;maxPenetration=Math.max(maxPenetration,depth);
+     const wa=B.mass/(A.mass+B.mass),wb=1-wa,correction=Math.min(24,(depth-.15)*.82);
+     A.x-=nx*correction*wa;A.y-=ny*correction*wa;B.x+=nx*correction*wb;B.y+=ny*correction*wb;
+     const approach=(B.vx-A.vx)*nx+(B.vy-A.vy)*ny;if(approach<0){const impulse=-approach*.85;A.vx-=nx*impulse*wa;A.vy-=ny*impulse*wa;B.vx+=nx*impulse*wb;B.vy+=ny*impulse*wb}
+    }
+   }
+   for(const g of list)confine(g);if(maxPenetration<.5)break;
+  }
+ }
  function step(dt){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
   for(let i=signals.length-1;i>=0;i--){signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
@@ -122,6 +157,7 @@ function createTissueWorld(model,environment={}){
   for(const p of patches){p.x=clamp(p.x,0,W);p.y=clamp(p.y,0,H)}
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
+  resolveContacts();
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  return {W,H,patches,edges,lights,food,signals,ledger,growthStats,mark,step,totals,get time(){return time}};

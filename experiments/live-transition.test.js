@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict');
+const {createWorld}=require('../sim.js');
+const {connectedGrowth,importLivingWorld,createLiveWorld}=require('./live-transition.js');
+const sum=(list,fn)=>list.reduce((s,c)=>s+fn(c),0),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+// Disconnected cells must not qualify, even if their combined biomass is large.
+const separated=createWorld(1);separated.cells.splice(1);for(let i=0;i<4;i++)separated.cell(200+i*90,300,1,80,[.6,.2,.1],50);
+assert.equal(connectedGrowth(separated).count,1);
+// Real deterministic run: only public steering, division and signal operations.
+function drive(live,seconds=180,hz=60){
+ for(let i=0;i<seconds*hz;i++){
+  const w=live.current,o=w.cells.filter(c=>c.team===1&&c.m>=4);if(!o.length)break;const c=o[0];
+  if(!w.colonyEstablished&&i%(hz/2)===0){const ready=o.filter(c=>c.m>=39&&c.energy>=c.m*1.7&&c.cd<=0&&c.degree<3).sort((a,b)=>b.m-a.m)[0];if(ready)w.split(ready)}
+  let best=null,score=-1;for(const p of w.food){const d=Math.hypot(p.x-c.x,p.y-c.y),v=p.mass*(p.type===0?2:1)/(d+25);if(v>score){best=p;score=v}}
+  if(o.length>=3&&i%(hz*4)===0){const center={x:sum(o,c=>c.x)/o.length,y:sum(o,c=>c.y)/o.length},light=w.lights.reduce((a,b)=>Math.hypot(a.x-center.x,a.y-center.y)<Math.hypot(b.x-center.x,b.y-center.y)?a:b);w.signals.splice(0);w.mark(light.x,light.y,0);w.mark(light.x,light.y,4)}
+  if(live.step(1/hz,best?{target:best}:{}))return w;
+ }
+ throw Error('natural transition not reached');
+}
+const live=createLiveWorld(42),source=drive(live),w=live.current;
+assert.equal(live.stage,'tissue');assert.equal(w.time,source.time);assert.deepEqual(w.signals,source.signals);assert.deepEqual(w.food,source.food);assert.deepEqual(w.lights,source.lights);
+const before=w.totals();near(before.mass,sum(source.cells,c=>c.m));near(before.energy,sum(source.cells,c=>c.energy));assert.equal(before.cellEquivalents,source.cells.length);
+for(const p of w.patches){const m=source.cells.filter(c=>p.members.includes(c.id));for(let j=0;j<7;j++)near(p.genome[j]*p.mass,sum(m,c=>c.genome[j]*c.m));for(let j=0;j<4;j++)near(p.niche[j]*p.mass,sum(m,c=>c.niche[j]*c.m));for(let j=0;j<3;j++)near(p.intake[j],sum(m,c=>c.intake[j]));near(p.vx*p.mass,sum(m,c=>c.vx*c.m));assert.equal(p.generation,Math.max(...m.map(c=>c.generation)))}
+const frozen=JSON.stringify(source.cells);for(let i=0;i<600;i++)live.step(1/60);assert.equal(JSON.stringify(source.cells),frozen);near(w.time,source.time+10);
+const after=w.totals(),l=w.ledger;near(after.mass,before.mass+l.foodMass+l.solarMass-l.starvation);near(after.energy,before.energy+l.foodEnergy+l.solar-l.metabolism-l.growthEnergy-l.overflow);
+assert.ok(w.patches.some(p=>p.team===1&&p.mass>0));assert.equal(live.transition.cells,236);assert.equal(live.transition.patches,109);
+console.log('PASS natural transition',live.transition,'after 10 s',after);

@@ -16,7 +16,7 @@ const macro=()=>live.stage==="tissue", organisms=()=>macro()?world.patches:world
 const own=()=>organisms().filter(c=>c.team===1&&biomass(c)>0), core=()=>own()[0];
 function screen(x,y){return {x:(x-view.w/2)/zoom+cam.x,y:(y-view.h/2)/zoom+cam.y}}
 function toast(s){$("message").textContent=s;$("message").classList.add("show");toastUntil=performance.now()+1500}
-function reset(){tissueLayer.clear();$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";live=LiveTransition.createLiveWorld(Date.now()>>>0);world=live.current;cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ";updateHUD()}
+function reset(){tissueLayer.clear();lightLayer.clear();$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";live=LiveTransition.createLiveWorld(Date.now()>>>0);world=live.current;cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ";updateHUD()}
 $("start").onclick=reset;$("restart").onclick=reset;
 function toggle(){if(!playing||dead)return;paused=!paused;$("pause").textContent=paused?"▶":"Ⅱ"}
 $("pause").onclick=toggle;
@@ -37,10 +37,26 @@ function rgba(hex,a){return hex+Math.round(a*255).toString(16).padStart(2,"0")}
 function mixedColor(v){const base=[162,198,184],pal=[[161,206,113],[231,154,118],[133,185,218]],sum=v.reduce((a,b)=>a+b,0),strength=Math.min(.92,sum*.85);return "#"+base.map((n,i)=>Math.round(n*(1-strength)+strength*pal.reduce((s,p,j)=>s+p[i]*v[j],0)/Math.max(sum,.001)).toString(16).padStart(2,"0")).join("")}
 const tissueLayer=TissueRender.createTissueLayer(()=>document.createElement("canvas"));
 const tissueColors=["#add58a","#83c6d6","#d5a78c","#d6cb91"];
+// A private native-resolution backing surface for the static illumination field.
+// This does not cache food, chemical signals or animated particles.
+const lightLayer=(()=>{
+ let image=null,stamp=null;const pad=96,stats={builds:0,reuses:0};
+ function paint(c,world,camera,v){const {x,y,z}=camera;for(const l of world.lights){if(Math.abs(l.x-x)>v.w/z/2+l.r||Math.abs(l.y-y)>v.h/z/2+l.r)continue;const g=c.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);g.addColorStop(0,"#80ab5942");g.addColorStop(.5,"#486d5433");g.addColorStop(1,"#577b4200");c.fillStyle=g;c.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}}
+ function direct(c,world,camera,v){c.save();c.translate(v.w/2,v.h/2);c.scale(camera.z,camera.z);c.translate(-camera.x,-camera.y);paint(c,world,camera,v);c.restore()}
+ function render(c,world,camera,v){
+  const dpr=v.dpr||1,w=v.w+2*pad,h=v.h+2*pad;if(!world.lights.length)return;
+  if(w*h*dpr*dpr>8000000){direct(c,world,camera,v);return}
+  const z=camera.z,scale=stamp?z/stamp.z:1,dx=stamp?(stamp.x-camera.x)*z:0,dy=stamp?(stamp.y-camera.y)*z:0;
+  const changed=!stamp||stamp.world!==world||stamp.w!==v.w||stamp.h!==v.h||stamp.dpr!==dpr||Math.abs(scale-1)>.015||Math.abs(dx)+v.w/2>w*scale/2||Math.abs(dy)+v.h/2>h*scale/2||world.lights.length!==stamp.lights.length||world.lights.some((l,i)=>{const a=stamp.lights[i];return l.x!==a.x||l.y!==a.y||l.r!==a.r});
+  if(changed){if(!image)image=document.createElement('canvas');const pw=Math.ceil(w*dpr),ph=Math.ceil(h*dpr);if(image.width!==pw||image.height!==ph){image.width=pw;image.height=ph}const ic=image.getContext('2d');ic.setTransform(dpr,0,0,dpr,0,0);ic.clearRect(0,0,w,h);direct(ic,world,camera,{w,h});stamp={world,x:camera.x,y:camera.y,z,w:v.w,h:v.h,dpr,lights:world.lights.map(l=>({x:l.x,y:l.y,r:l.r}))};stats.builds++}else stats.reuses++;
+  const k=z/stamp.z,ox=(stamp.x-camera.x)*z,oy=(stamp.y-camera.y)*z;c.drawImage(image,v.w/2+ox-w*k/2,v.h/2+oy-h*k/2,w*k,h*k);
+ }
+ return {render,stats,clear(){stamp=null;image=null}};
+})();
 function render(t){
- ctx.setTransform(view.dpr,0,0,view.dpr,0,0);visualWater(t);
+ ctx.setTransform(view.dpr,0,0,view.dpr,0,0);visualWater(t);lightLayer.render(ctx,world,{x:cam.x,y:cam.y,z:zoom},view);
  ctx.save();ctx.translate(view.w/2,view.h/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
- for(let l of world.lights){if(Math.abs(l.x-cam.x)>view.w/zoom/2+l.r||Math.abs(l.y-cam.y)>view.h/zoom/2+l.r)continue;let g=ctx.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);g.addColorStop(0,"#80ab5942");g.addColorStop(.5,"#486d5433");g.addColorStop(1,"#577b4200");ctx.fillStyle=g;ctx.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}
+
  ctx.strokeStyle="#315b4b";ctx.lineWidth=1/zoom;ctx.strokeRect(0,0,world.W,world.H);
  let x0=cam.x-view.w/zoom/2-100,x1=cam.x+view.w/zoom/2+100,y0=cam.y-view.h/zoom/2-100,y1=cam.y+view.h/zoom/2+100;const visible=c=>c.x>x0&&c.x<x1&&c.y>y0&&c.y<y1;
  visualFood(t,visible);

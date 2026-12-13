@@ -20,40 +20,44 @@ function smoothMorph(c,t){
  for(let i=0;i<4;i++)q.n[i]+=(c.niche[i]-q.n[i])*k;
  q.heading+=turn*(1-Math.exp(-dt*12));q.time=t;return q;
 }
+function visualDetail(scale,own,density){
+ const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ const pressure=smooth((density-18)/64),threshold=own?12:18+pressure*24;
+ return smooth((scale-threshold)/(own?16:32));
+}
 function visualCell(c,t){
- const r=world.r(c),morph=smoothMorph(c,t),v=morph.v,n=morph.n,heading=morph.heading,ownCell=c.team===1,scale=r*zoom,compact=!ownCell&&visualDensity>28&&scale<72;
- const hue=tissueView&&ownCell?[96,190,20,47][c.tissue.indexOf(Math.max(...c.tissue))]:visualPalette({traits:v}),sat=34+Math.max(...v)*24,light=ownCell?72:62;
+ const r=world.r(c),morph=smoothMorph(c,t),v=morph.v,n=morph.n,heading=morph.heading,ownCell=c.team===1,scale=r*zoom;
+ const detail=visualDetail(scale,ownCell,visualDensity),hue=tissueView&&ownCell?[96,190,20,47][c.tissue.indexOf(Math.max(...c.tissue))]:visualPalette({traits:v}),sat=34+Math.max(...v)*24,light=ownCell?72:62;
  const color=(l,a=1,s=sat)=>`hsla(${hue},${s}%,${l}%,${a})`;
- const q=(ang,f=1)=>{const a=ang-heading,co=Math.cos(a),front=Math.max(0,co),back=Math.max(0,-co),p=v[0],h=v[1],m=v[2];const leaf=.32*p*Math.cos(2*a),jaw=.31*h*front**4-.16*h*back**2,armor=.115*m*Math.cos(6*ang+c.phase),filter=.12*n[0]*Math.cos(8*ang+c.phase);const shape=1+.035*Math.sin(3*ang+c.phase)+.028*Math.sin(5*ang-t*1.6+c.phase)+leaf+jaw+armor+filter;return [Math.cos(ang)*r*f*shape,Math.sin(ang)*r*f*shape]};
- let points;
- const getPoints=()=>{if(!points){const co=Math.cos(heading),si=Math.sin(heading),phase=c.phase,osc=t*1.6-phase;points=(scale<20?unit24:compact?unit32:unit48).map(([a,x,y])=>{const f=x*co+y*si,front=Math.max(0,f),back=Math.max(0,-f),shape=1+.035*Math.sin(3*a+phase)+.028*Math.sin(5*a-osc)+.32*v[0]*(2*f*f-1)+.31*v[1]*front**4-.16*v[1]*back**2+.115*v[2]*Math.cos(6*a+phase)+.12*n[0]*Math.cos(8*a+phase);return [x*r*shape,y*r*shape]})}return points};
- const membrane=(f=1)=>{const points=getPoints();ctx.beginPath();for(let j=0;j<points.length;j++){const [x,y]=points[j];j?ctx.lineTo(x*f,y*f):ctx.moveTo(x*f,y*f)}ctx.closePath()};
+ const co=Math.cos(heading),si=Math.sin(heading),phase=c.phase,osc=t*1.6-phase,outline=Math.min(1,scale/13),unit=scale<18?unit24:unit32;
+ const shape=(a,f)=>1+outline*(.035*Math.sin(3*a+phase)+.028*Math.sin(5*a-osc)+.32*v[0]*(2*f*f-1)+.31*v[1]*Math.max(0,f)**4-.16*v[1]*Math.max(0,-f)**2+.115*v[2]*Math.cos(6*a+phase)+.12*n[0]*Math.cos(8*a+phase));
+ const points=unit.map(([a,x,y])=>{const s=r*shape(a,x*co+y*si);return [x*s,y*s]});
+ const membrane=(f=1)=>{ctx.beginPath();const last=points[points.length-1],first=points[0];ctx.moveTo((last[0]+first[0])*f/2,(last[1]+first[1])*f/2);for(let j=0;j<points.length;j++){const [x,y]=points[j],next=points[(j+1)%points.length];ctx.quadraticCurveTo(x*f,y*f,(x+next[0])*f/2,(y+next[1])*f/2)}ctx.closePath()};
  ctx.save();ctx.translate(c.x,c.y);
- // Dark, filled silhouettes remain legible even when colonies overlap.
- if(scale<10){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=color(28,.98);ctx.fill();ctx.strokeStyle=color(light,.85);ctx.lineWidth=1.1/zoom;ctx.stroke();ctx.restore();return}
- if(scale>20&&ownCell){const outer=ctx.createRadialGradient(0,0,r*.83,0,0,r*1.32);outer.addColorStop(0,color(52,.09));outer.addColorStop(1,color(50,0));ctx.fillStyle=outer;ctx.fillRect(-r*1.32,-r*1.32,r*2.64,r*2.64)}
- if(scale<20||compact){membrane();ctx.fillStyle=color(16);ctx.fill();ctx.strokeStyle=color(light,.85);ctx.lineWidth=Math.max(.85/zoom,r*.035);ctx.stroke();
-  if(scale>=20){membrane(.86);ctx.fillStyle=color(27);ctx.fill();ctx.beginPath();ctx.ellipse(-r*.08,r*.03,r*.24,r*.18,heading,0,Math.PI*2);ctx.fillStyle=color(53,.72);ctx.fill();ctx.fillStyle=color(73,.65);ctx.beginPath();for(let i=0;i<Math.floor(v[0]*5);i++){const a=i*2.39996+c.phase,x=Math.cos(a)*r*.49,y=Math.sin(a)*r*.49;ctx.moveTo(x+Math.cos(a)*r*.12,y+Math.sin(a)*r*.12);ctx.ellipse(x,y,r*.12,r*.055,a,0,Math.PI*2)}ctx.fill();if(v[1]>.22){ctx.save();ctx.rotate(heading);ctx.globalAlpha=Math.min(1,(v[1]-.22)*7);ctx.fillStyle='#be9078';ctx.beginPath();for(const sign of [-1,1]){ctx.moveTo(r*.79,sign*r*.28);ctx.quadraticCurveTo(r*(1.02+v[1]*.45),sign*r*.32,r*(1.02+v[1]*.45),sign*r*.10);ctx.lineTo(r*.83,sign*r*.13);ctx.closePath()}ctx.fill();ctx.restore()}}
-  ctx.beginPath();ctx.arc(-r*.09,r*.02,r*.075,0,Math.PI*2);ctx.fillStyle=color(70,.65);ctx.fill();ctx.restore();return}
- // Flagellar propulsion and the radial filter feeding apparatus are different silhouettes.
- ctx.strokeStyle=color(light,.62);ctx.lineWidth=Math.max(.65,r*.055);ctx.lineCap='round';
- const tails=c.degree>=2||v[0]>.64?0:v[2]>.5?1:v[1]>.5?2:1;
- for(let k=0;k<tails;k++){const a=heading+Math.PI+(k-(tails-1)/2)*.3,co=Math.cos(a),si=Math.sin(a);ctx.beginPath();for(let j=0;j<=16;j++){const u=j/16,len=r*(.82+u*(.65+c.adapt[1]*1.1)*(c.degree?.65:1)),off=Math.sin(j*.57-t*7+c.phase+k)*r*.19*u,x=co*len-si*off,y=si*len+co*off;j?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke()}
- if(n[0]>.085){const count=12;const extent=Math.max(0,Math.min(1,(n[0]-.085)*3));ctx.strokeStyle=color(74,.55*extent);ctx.lineWidth=Math.max(.55,r*.025);ctx.beginPath();for(let j=0;j<count;j++){let a=j*Math.PI*2/count+c.phase,[x,y]=q(a,.97),len=r*(.99+extent*(.17+n[0]*.63));ctx.moveTo(x,y);ctx.quadraticCurveTo(Math.cos(a+.13)*len,Math.sin(a+.13)*len,Math.cos(a+.3)*len,Math.sin(a+.3)*len)}ctx.stroke()}
- membrane();const g=ctx.createRadialGradient(-r*.34,-r*.38,r*.04,0,0,r*1.12);g.addColorStop(0,color(42));g.addColorStop(.65,color(25));g.addColorStop(1,color(15));ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=color(light,.95);ctx.lineWidth=Math.max(.85,r*.047);ctx.stroke();
- membrane(.86);ctx.strokeStyle=color(74,.27);ctx.lineWidth=Math.max(.5,r*.021);ctx.stroke();
- // Organelles use vector geometry rather than decorative texture or image assets.
- ctx.save();membrane(.82);ctx.clip();
- const k=Math.min(11,Math.ceil(v[0]*6+c.roles[0]*5)),organs=[];ctx.fillStyle='rgba(112,177,128,.68)';ctx.strokeStyle='rgba(179,224,153,.74)';ctx.lineWidth=r*.023;ctx.beginPath();
- for(let i=0;i<k;i++){const a=i*2.39996+c.phase,rr=r*(.40+.16*Math.sin(i*1.8)**2),x=Math.cos(a)*rr,y=Math.sin(a)*rr,angle=a+.8,rx=r*(.14+v[0]*.13)*Math.min(1,Math.max(0,v[0]*6+c.roles[0]*5-i)),co=Math.cos(angle),si=Math.sin(angle);ctx.moveTo(x+co*rx,y+si*rx);ctx.ellipse(x,y,rx,r*.063*Math.min(1,Math.max(0,v[0]*6+c.roles[0]*5-i)),angle,0,Math.PI*2);organs.push([x,y,co,si])}ctx.fill();ctx.stroke();ctx.beginPath();for(const [x,y,co,si] of organs){ctx.moveTo(x-co*r*.07,y-si*r*.07);ctx.lineTo(x+co*r*.07,y+si*r*.07)}ctx.stroke();
- if(v[1]>.22){ctx.save();ctx.rotate(heading);for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(r*(.37-i*.20),r*.36*(i%2?1:-1),r*.11,r*.065,.7,0,Math.PI*2);ctx.fillStyle='rgba(236,120,87,.66)';ctx.fill()}ctx.restore()}
- const nucleus=ctx.createRadialGradient(-r*.17,-r*.12,0,-r*.10,r*.03,r*.28);nucleus.addColorStop(0,color(76,.86));nucleus.addColorStop(.45,color(43,.9));nucleus.addColorStop(1,color(17,.96));ctx.fillStyle=nucleus;ctx.strokeStyle=color(78,.65);ctx.lineWidth=r*.027;ctx.beginPath();ctx.ellipse(-r*.10,r*.03,r*(.22+v[1]*.07),r*(.18+v[2]*.08),c.phase,0,Math.PI*2);ctx.fill();ctx.stroke();
- ctx.restore();
- if(v[2]>.22){const count=6+Math.floor(v[2]*6);ctx.strokeStyle='rgba(157,205,234,.76)';ctx.lineWidth=r*.055;for(let i=0;i<count;i++){const a=i*2*Math.PI/count+c.phase;ctx.beginPath();let p=q(a-.16,1.015);ctx.moveTo(...p);p=q(a,1.08);ctx.lineTo(...p);p=q(a+.16,1.015);ctx.lineTo(...p);ctx.stroke()}}
- if(v[1]>.18){ctx.save();ctx.rotate(heading);ctx.globalAlpha=Math.min(1,(v[1]-.18)*8);const l=r*(.14+v[1]*.48);ctx.fillStyle='rgba(196,126,97,.89)';ctx.strokeStyle='#e2b59b';ctx.lineWidth=r*.022;for(const sign of [-1,1]){ctx.beginPath();ctx.moveTo(r*.85,sign*r*.28);ctx.quadraticCurveTo(r+l,sign*r*.33,r+l,sign*r*.10);ctx.quadraticCurveTo(r*.98,sign*r*.22,r*.84,sign*r*.12);ctx.closePath();ctx.fill();ctx.stroke()}ctx.restore()}
+ // The same membrane, radial lighting and nucleus at every readable zoom.
+ if(scale<6){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=color(28);ctx.fill();ctx.strokeStyle=color(light,.85);ctx.lineWidth=.85/zoom;ctx.stroke();ctx.restore();return}
+ const tail=(1-Math.min(1,c.degree*.5))*Math.max(0,Math.min(1,(.68-v[0])*5))*detail;
+ if(tail>.015){ctx.strokeStyle=color(light,.56*tail);ctx.lineWidth=Math.max(.65,r*.055);ctx.lineCap='round';ctx.beginPath();for(let j=0;j<=12;j++){const u=j/12,len=r*(.83+u*(.65+c.adapt[1]*1.1)*tail),off=Math.sin(j*.68-t*7+phase)*r*.19*u*tail,x=-co*len+si*off,y=-si*len-co*off;j?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke()}
+ const filter=Math.max(0,Math.min(1,(n[0]-.085)*3))*detail;
+ if(filter>.015){ctx.strokeStyle=color(74,.55*filter);ctx.lineWidth=Math.max(.55,r*.025);ctx.beginPath();for(let j=0;j<12;j++){const a=j*Math.PI/6+phase,rr=r*shape(a,Math.cos(a-heading))*.97,len=r*(1+filter*(.17+n[0]*.63));ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);ctx.quadraticCurveTo(Math.cos(a+.13)*len,Math.sin(a+.13)*len,Math.cos(a+.3)*len,Math.sin(a+.3)*len)}ctx.stroke()}
+ membrane();const g=ctx.createRadialGradient(-r*.34,-r*.38,r*.04,0,0,r*1.12);g.addColorStop(0,color(39));g.addColorStop(.65,color(25));g.addColorStop(1,color(15));ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=color(light,.95);ctx.lineWidth=Math.max(.85/zoom,r*.047);ctx.stroke();
+ if(detail>.02){membrane(.86);ctx.strokeStyle=color(74,.25*detail);ctx.lineWidth=Math.max(.5,r*.021);ctx.stroke()}
+ // Organelle shapes stay inside the membrane without a per-cell clipping pass.
+ const amount=Math.min(11,v[0]*(5+detail)+c.roles[0]*(2+3*detail)),organs=[];ctx.fillStyle='rgba(112,177,128,.68)';ctx.beginPath();
+ for(let i=0;i<Math.ceil(amount);i++){const a=i*2.39996+phase,rr=r*(.33+.13*Math.sin(i*1.8)**2),x=Math.cos(a)*rr,y=Math.sin(a)*rr,angle=a+.8,size=Math.min(1,amount-i),rx=r*(.11+v[0]*.08)*size,ry=r*.055*size,cx=Math.cos(angle),sy=Math.sin(angle);ctx.moveTo(x+cx*rx,y+sy*rx);ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);organs.push([x,y,cx,sy,rx])}ctx.fill();
+ if(detail>.04){ctx.strokeStyle=`rgba(179,224,153,${.62*detail})`;ctx.lineWidth=r*.023;ctx.stroke();ctx.beginPath();for(const [x,y,cx,sy,rx] of organs){ctx.moveTo(x-cx*rx*.45,y-sy*rx*.45);ctx.lineTo(x+cx*rx*.45,y+sy*rx*.45)}ctx.stroke()}
+ const nrx=r*(.22+v[1]*.07),nry=r*(.18+v[2]*.08);ctx.beginPath();ctx.ellipse(-r*.10,r*.03,nrx,nry,phase,0,Math.PI*2);ctx.fillStyle=color(48,.92);ctx.fill();ctx.strokeStyle=color(78,.42+.23*detail);ctx.lineWidth=Math.max(.5,r*.027);ctx.stroke();ctx.beginPath();ctx.ellipse(-r*.15,-r*.035,nrx*.42,nry*.38,phase,0,Math.PI*2);ctx.fillStyle=color(75,.60);ctx.fill();
+ const armor=Math.max(0,Math.min(1,(v[2]-.18)*4))*detail;
+ if(armor>.015){ctx.strokeStyle=`rgba(157,205,234,${.76*armor})`;ctx.lineWidth=r*.055;ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+phase;for(let j=-1;j<=1;j++){const aa=a+j*.16,rr=r*shape(aa,Math.cos(aa-heading))*(j===0?1+.08*armor:1.015);j===-1?ctx.moveTo(Math.cos(aa)*rr,Math.sin(aa)*rr):ctx.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}}ctx.stroke()}
+ const jaw=Math.max(0,Math.min(1,(v[1]-.18)*8));if(jaw>.015){ctx.save();ctx.rotate(heading);ctx.globalAlpha=jaw;const l=r*(.14+v[1]*.48);ctx.fillStyle='rgba(196,126,97,.89)';ctx.strokeStyle='#e2b59b';ctx.lineWidth=r*.022;ctx.beginPath();for(const sign of [-1,1]){ctx.moveTo(r*.85,sign*r*.28);ctx.quadraticCurveTo(r+l,sign*r*.33,r+l,sign*r*.10);ctx.quadraticCurveTo(r*.98,sign*r*.22,r*.84,sign*r*.12);ctx.closePath()}ctx.fill();if(detail>.35)ctx.stroke();ctx.restore()}
  if(c.damage>.1){membrane(1.02);ctx.strokeStyle=`rgba(255,154,111,${c.damage*.75})`;ctx.lineWidth=r*.07;ctx.stroke()}
- if(ownCell){const energy=Math.max(0,Math.min(1,c.energy/(c.m*2.7)));const ring=r*(1+.32*v[0]+.31*v[1]+.115*v[2])+4,span=c.degree?Math.PI*.65:Math.PI*2;ctx.strokeStyle='rgba(189,238,222,.20)';ctx.lineWidth=1.4/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2+span/2);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2-span/2+energy*span);ctx.stroke();for(let i=0;i<3;i++){const s=c.chemical[i];if(s<.08)continue;ctx.strokeStyle=rgba(signalColors[i+2],Math.min(.9,s));ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring+4,-Math.PI/2+i*2.09,-Math.PI/2+i*2.09+s*1.75);ctx.stroke()}}
+ if(ownCell){const energy=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),ring=r*(1+.32*v[0]+.31*v[1]+.115*v[2])+4,span=c.degree?Math.PI*.65:Math.PI*2;ctx.strokeStyle='rgba(189,238,222,.20)';ctx.lineWidth=1.4/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2+span/2);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2-span/2+energy*span);ctx.stroke();for(let i=0;i<3;i++){const s=c.chemical[i];if(s<.08)continue;ctx.strokeStyle=rgba(signalColors[i+2],Math.min(.9,s));ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring+4,-Math.PI/2+i*2.09,-Math.PI/2+i*2.09+s*1.75);ctx.stroke()}}
  ctx.restore();
+}
+function visualFood(t,visible){
+ const small=zoom<.4,groups=[[],[],[]];for(const p of world.food)if(visible(p))groups[p.type].push(p);
+ for(let type=0;type<3;type++){ctx.beginPath();for(const p of groups[type]){const r=2+Math.sqrt(p.mass),a=p.phase+t*.12,co=Math.cos(a),si=Math.sin(a);if(small)ctx.rect(p.x-r/2,p.y-r/2,r,r);else if(type===0){ctx.moveTo(p.x+co*r*1.5,p.y+si*r*1.5);ctx.ellipse(p.x,p.y,r*1.5,r*.7,a,0,Math.PI*2)}else if(type===1){ctx.moveTo(p.x+r,p.y);ctx.arc(p.x,p.y,r,0,Math.PI*2)}else{ctx.moveTo(p.x-co*r,p.y-si*r);ctx.lineTo(p.x+si*r,p.y-co*r);ctx.lineTo(p.x+co*r,p.y+si*r);ctx.lineTo(p.x-si*r,p.y+co*r);ctx.closePath()}}
+ ctx.fillStyle=rgba(cols[type],small?.45:.65);ctx.fill();if(!small){ctx.strokeStyle=rgba(cols[type],.9);ctx.lineWidth=.9;ctx.stroke()}}
 }
 const waterRandom=Array.from({length:1000},(_,i)=>{const x=Math.sin(i*78.233+4.61)*43758.5453;return x-Math.floor(x)});
 function visualWater(t){

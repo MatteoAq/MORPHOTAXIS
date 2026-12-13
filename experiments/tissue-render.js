@@ -241,8 +241,10 @@ function drawAnatomy(ctx,parts,bonds,zoom,t,viewMode,density,staticOnly=false,or
   const color=viewMode?palette[p.role]||palette[1]:palette[p.traits.indexOf(Math.max(...p.traits))===1?2:p.traits[0]>=p.traits[2]?0:1];
   // A single functional core stays readable under high density. Fine anatomy
   // fades in only when projected detail is high enough to distinguish it.
-  const rich=a*smoothstep(.18,.65,a);
+  // Secondary anatomy fades by the projected minor radius; keep cores and inspection exact.
+  const rich=a*smoothstep(.18,.65,a)*(viewMode?1:smoothstep(16,24,q.ry*zoom));
   oval(batch(color,a*(.44+.16*energy)),q,0,0,q.rx*.16,q.ry*.17);
+  if(rich===0)continue;
   // Layered translucent cross-sections restore local volume without a gradient per lobe.
   oval(batch(color,rich*.18),q,-q.rx*.07,-q.ry*.10,q.rx*.77,q.ry*.70);
   oval(batch(color,rich*.12),q,-q.rx*.12,-q.ry*.19,q.rx*.48,q.ry*.39);

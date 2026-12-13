@@ -5,6 +5,7 @@ on:
       - experiment/multiscale-tissues
     paths:
       - '.github/workflows/anatomy-benchmark.yml'
+      - 'experiments/natural-render.browser.py'
 permissions:
   contents: read
 jobs:
@@ -43,7 +44,7 @@ jobs:
       - name: Measure live frame loop (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 5 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
       - name: Profile live frame stages separately
         run: |
           set -o pipefail

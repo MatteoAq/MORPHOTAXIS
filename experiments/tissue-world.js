@@ -41,7 +41,8 @@ function createTissueWorld(model,environment={}){
   const adj=Array.from({length:patches.length},()=>[]);
   for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass>0&&b.mass>0&&a.team===b.team){adj[e.a].push(e.b);adj[e.b].push(e.a)}}
   const seen=new Set();organs.length=0;
-  for(const p of patches){p.organ=null;if(p.mass<=0||seen.has(p.id))continue;
+  for(const p of patches)p.organ=null;
+  for(const p of patches){if(p.mass<=0||seen.has(p.id))continue;
    const q=[p.id];seen.add(p.id);let mass=0,energy=0,x=0,y=0;
    for(let i=0;i<q.length;i++){const c=patches[q[i]];mass+=c.mass;energy+=c.energy;x+=c.x*c.mass;y+=c.y*c.mass;for(const id of adj[c.id]){if(!seen.has(id)&&patches[id].role===p.role){seen.add(id);q.push(id)}}}
    const id=Math.min(...q);for(const n of q)patches[n].organ=id;

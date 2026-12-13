@@ -39,7 +39,7 @@ function drawRelations(ctx,g,visible,zoom,t){
 }
 // Vector boundary extraction from a bounded geometric occupancy grid. The grid
 // is transient geometry, never a bitmap or texture drawn to the screen.
-function organContour(parts,bonds,zoom,previous=null){
+function organContour(parts,bonds,zoom,previous=null,crop=null){
  if(!parts.length)return null;
  const cell=clamp(3/zoom,1.2,12),block=32,quant=cell/4,snap=v=>Math.round(v/quant)*quant;
  if(previous&&previous.cell!==cell)previous=null;
@@ -56,7 +56,10 @@ function organContour(parts,bonds,zoom,previous=null){
  }
  // Align the temporary field to a world lattice so small bounds changes do
  // not invalidate unrelated regions. All contour edges are traced together.
- const ix=Math.floor((minX/cell-2)/block)*block,iy=Math.floor((minY/cell-2)/block)*block,nx=Math.ceil((maxX/cell+3-ix)/block)*block,ny=Math.ceil((maxY/cell+3-iy)/block)*block;if(nx*ny>360000)return null;
+ // Only the field is cropped. The original bounds still define organ pigment.
+ const fx0=crop?Math.max(minX,crop.x0):minX,fy0=crop?Math.max(minY,crop.y0):minY,fx1=crop?Math.min(maxX,crop.x1):maxX,fy1=crop?Math.min(maxY,crop.y1):maxY;
+ if(fx1<fx0||fy1<fy0)return null;
+ const ix=Math.floor((fx0/cell-2)/block)*block,iy=Math.floor((fy0/cell-2)/block)*block,nx=Math.ceil((fx1/cell+3-ix)/block)*block,ny=Math.ceil((fy1/cell+3-iy)/block)*block;if(nx*ny>360000)return null;
  const cols=nx/block,rows=ny/block,dirty=new Uint8Array(cols*rows);let rebuilt=0;
  let mask;
  const same=previous&&previous.cell===cell&&previous.ix===ix&&previous.iy===iy&&previous.nx===nx&&previous.ny===ny;
@@ -174,8 +177,10 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
  ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
  let cache=overviewCache.get(world);if(!cache){cache=new Map();overviewCache.set(world,cache)}const used=new Set();
  let regions=0,detail=0,organelleCount=0,batches=0;for(const [team,a] of [...teams].sort((a,b)=>(a[0]===1)-(b[0]===1))){
-  function outline(key,parts,bonds){if(!parts.length)return null;used.add(key);let c=cache.get(key);const changed=!c||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
-   if(changed){let v=organContour(parts,bonds,zoom,c?.field);if(!v){const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
+  function outline(key,parts,bonds){if(!parts.length)return null;used.add(key);let c=cache.get(key);const screen={x0:x-w/zoom/2,y0:y-h/zoom/2,x1:x+w/zoom/2,y1:y+h/zoom/2},margin=24/zoom;
+   const outside=c?.crop&&(screen.x0<c.crop.x0+margin||screen.y0<c.crop.y0+margin||screen.x1>c.crop.x1-margin||screen.y1>c.crop.y1-margin);
+   const changed=!c||outside||c.parts.length!==parts.length||c.bonds.length!==bonds.length||bonds.some((b,i)=>c.bonds[i]!==b.e.a+":"+b.e.b+":"+b.e.count)||Math.abs(c.zoom-zoom)>.04||t<c.time||parts.some((q,i)=>{const z=c.parts[i];return !z||z.id!==q.p.id||Math.abs(z.x-q.x)*zoom>1.3||Math.abs(z.y-q.y)*zoom>1.3||Math.abs(z.rx-q.rx)*zoom>1||Math.abs(z.ry-q.ry)*zoom>1||Math.abs(z.angle-q.angle)>.06});
+   if(changed){let crop=null,v=organContour(parts,bonds,zoom,c?.field);if(!v){const pad=96/zoom;crop=!outside&&c?.crop?c.crop:{x0:screen.x0-pad,y0:screen.y0-pad,x1:screen.x1+pad,y1:screen.y1+pad};v=organContour(parts,bonds,zoom,c?.field,crop)}if(!v){crop=null;const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c={...v,crop,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t};cache.set(key,c)}return c;
   }
   const shape=outline('team'+team,a.parts,a.bonds);if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[112,169,154]:[89,121,119];
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));pigments.push({shape:q,colors:[c.map(v=>Math.min(255,v+15)),c,c.map(v=>Math.round(v*.65))]})}

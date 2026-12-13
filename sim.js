@@ -39,12 +39,13 @@ function createWorld(seed=42){
  function neighbors(c){return links.flatMap(l=>l.a===c.id?[cells.find(p=>p.id===l.b)]:l.b===c.id?[cells.find(p=>p.id===l.a)]:[]).filter(p=>p&&p.m>=4)}
  function growthAngle(c){
   const adjacent=neighbors(c);if(!adjacent.length)return c.heading+1.5;
+  const localCells=cells.filter(o=>o!==c&&o.m>=4&&dist(o,c)<200),localFood=food.filter(o=>o.mass>0&&dist(o,c)<r(c)*2+95);
   let best=0,bestScore=-Infinity;
   for(let i=0;i<24;i++){let theta=i*Math.PI/12;const p={x:c.x+Math.cos(theta)*r(c)*2,y:c.y+Math.sin(theta)*r(c)*2};
    if(p.x<30||p.y<30||p.x>W-30||p.y>H-30)continue;
-   let clearance=Math.min(150,...cells.filter(o=>o!==c&&o.m>=4&&dist(o,c)<200).map(o=>dist(o,p)-r(o)));
+   let clearance=Math.min(150,...localCells.map(o=>dist(o,p)-r(o)));
    let spread=adjacent.reduce((v,o)=>v+(1-Math.cos(theta-Math.atan2(o.y-c.y,o.x-c.x))),0)/adjacent.length;
-   let nutrient=food.reduce((v,o)=>v+(dist(o,p)<95?o.mass/10:0),0);
+   let nutrient=localFood.reduce((v,o)=>v+(dist(o,p)<95?o.mass/10:0),0);
    let score=clearance*.06+spread*1.6+nutrient*.3+illumination(p)*c.traits[0]*2;
    if(score>bestScore){bestScore=score;best=theta}
   }return best;
@@ -74,27 +75,24 @@ function createWorld(seed=42){
  }
  function physiology(c,dt,light,speed){
   const k=1-Math.exp(-dt/22);
-  const target=[light,clamp(speed/100,0,1),Math.max(c.damage,clamp(c.load*.4,0,1)),clamp(c.degree/3,0,1)];
-  c.adapt=c.adapt.map((v,i)=>v+(target[i]-v)*k);
+  const a=c.adapt;a[0]+=(light-a[0])*k;a[1]+=(clamp(speed/100,0,1)-a[1])*k;a[2]+=(Math.max(c.damage,clamp(c.load*.4,0,1))-a[2])*k;a[3]+=(clamp(c.degree/3,0,1)-a[3])*k;
   // Differentiation responds to local function, not a class selection.
-  const goal=[c.traits[0]*(.4+.6*c.adapt[0]),c.traits[1]*(.5+.5*c.adapt[1]),c.traits[2]*(.45+.35*c.adapt[2]+.2*c.adapt[3])];
-  c.roles=c.roles.map((v,i)=>v+(goal[i]-v)*k);
+  const q=c.roles,t=c.traits;q[0]+=(t[0]*(.4+.6*a[0])-q[0])*k;q[1]+=(t[1]*(.5+.5*a[1])-q[1])*k;q[2]+=(t[2]*(.45+.35*a[2]+.2*a[3])-q[2])*k;
  }
  // Four independent continuous axes: filtration, parasitism, mutualism, quiescence.
  function ecologyTraits(c,dt,light,speed){
   const slow=1-clamp(speed/55,0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
   const organic=c.traits[0]+c.traits[1], k=1-Math.exp(-dt/18);
-  const target=c.experience.map((v,i)=>clamp(v*.88+c.genome[i+3]*.12,0,1));
+  for(let i=0;i<4;i++){const v=c.niche[i],target=clamp(c.experience[i]*.88+c.genome[i+3]*.12,0,1);c.niche[i]=clamp(v+(target-v)*k,0,1)}
   c.experience[0]=clamp(c.experience[0]+dt*(slow*.075*(.45+organic*.35)-.009),0,1);
   c.experience[1]=clamp(c.experience[1]-dt*.008,0,1);
   c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
   c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
-  c.niche=c.niche.map((v,i)=>clamp(v+(target[i]-v)*k,0,1));
   c.resting=slow*hungry*c.niche[3];
   if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
  }
  function filterFeed(c,dt,query=null){
-  if(c.niche[0]<.085||Math.hypot(c.vx,c.vy)>55)return;
+  if(c.niche[0]<.085||Math.sqrt(c.vx*c.vx+c.vy*c.vy)>55)return;
   c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);
   if(c.filterClock<1)return;
   c.filterClock-=1;
@@ -159,13 +157,12 @@ function createWorld(seed=42){
     }
    }
   }
-  for(const c of byId.values()){const host=byId.get(c.host);if(!host||dist(c,host)>r(c)+r(host)+35)c.host=0}
+  for(const c of byId.values()){if(!c.host)continue;const host=byId.get(c.host);if(!host||dist(c,host)>r(c)+r(host)+35)c.host=0}
  }
  function specialize(c,dt,light,threat){
   const k=1-Math.exp(-dt/9), hungry=1-clamp(c.energy/(c.m*1.8),0,1);
   // Overlapping functions, inferred from resource availability, load and local demand.
-  const goal=[light*c.traits[0],clamp(c.throughput*.18+c.degree*.12,0,1),clamp(threat*.65+c.load*.25+c.traits[2]*.2+c.chemical[1]*.55,0,1),clamp((c.energy/(c.m*2.7))*(1-c.degree/4)+c.chemical[2]*.3,0,1)];
-  for(let i=0;i<4;i++)c.tissue[i]+=(goal[i]-c.tissue[i])*k;
+  const t=c.tissue;t[0]+=(light*c.traits[0]-t[0])*k;t[1]+=(clamp(c.throughput*.18+c.degree*.12,0,1)-t[1])*k;t[2]+=(clamp(threat*.65+c.load*.25+c.traits[2]*.2+c.chemical[1]*.55,0,1)-t[2])*k;t[3]+=(clamp((c.energy/(c.m*2.7))*(1-c.degree/4)+c.chemical[2]*.3,0,1)-t[3])*k;
   c.demand=clamp(c.demand+(hungry-c.demand)*k,0,1);
  }
  function functionalRegions(){
@@ -213,7 +210,7 @@ function createWorld(seed=42){
   for(let i=links.length-1;i>=0;i--){
    const l=links[i],a=map.get(l.a),b=map.get(l.b);
    if(!a||!b||a===b||a.team!==b.team){links.splice(i,1);continue}
-   let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.001,rest=(r(a)+r(b))*(l.rest||1.04);
+   let dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||.001,rest=(r(a)+r(b))*(l.rest||1.04);
    l.strain=Math.max(0,d/rest-1);l.stress=Math.max(0,(l.stress||0)+dt*(l.strain>.85?l.strain: -1));
    if(l.stress>1.3){links.splice(i,1);if(a.team===1)stats.ruptures++;continue}
    const load=Math.min(2,l.strain);a.load+=load;b.load+=load;
@@ -263,7 +260,7 @@ function createWorld(seed=42){
   for(const c of cells){
    if(c.m<=0)continue;
    c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
-   let ax=0,ay=0,threat=c.damage; const steer=(x,y,k)=>{let dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
+   let ax=0,ay=0,threat=c.damage; const steer=(x,y,k)=>{let dx=x-c.x,dy=y-c.y,d=Math.sqrt(dx*dx+dy*dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
    if(c===core&&own.length<3&&input.target)steer(input.target.x,input.target.y,1.8);
    else {
     let best=null,score=0;
@@ -286,27 +283,27 @@ function createWorld(seed=42){
    for(const l of adj.get(c.id)||[]){let other=byId.get(l.a===c.id?l.b:l.a);
     if(other&&other.m>0){let d=dist(c,other),rest=(r(c)+r(other))*(l.rest||1.04);if(d>rest)steer(other.x,other.y,Math.min(2.4,(d-rest)/40));}}
    const speed=100*(1-.55*c.resting-.22*c.niche[0])*(1-.45*c.chemical[1])*(1-.38*c.traits[2])*(1+.35*c.adapt[1]-.22*c.roles[0]-.18*c.tissue[0]-.12*c.tissue[1])/Math.pow(c.m/22,.22);
-   const a=Math.hypot(ax,ay);if(a>1){ax/=a;ay/=a}
+   const a=Math.sqrt(ax*ax+ay*ay);if(a>1){ax/=a;ay/=a}
    const smooth=1-Math.exp(-dt*3.5);
    c.vx+=(ax*speed-c.vx)*smooth;c.vy+=(ay*speed-c.vy)*smooth;
-   if(Math.hypot(c.vx,c.vy)>3)c.heading=Math.atan2(c.vy,c.vx);
+   const movement=Math.sqrt(c.vx*c.vx+c.vy*c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
    c.x=clamp(c.x+c.vx*dt,r(c),W-r(c));c.y=clamp(c.y+c.vy*dt,r(c),H-r(c));
    let light=illumination(c);
-   physiology(c,dt,light,Math.hypot(c.vx,c.vy));
-   ecologyTraits(c,dt,light,Math.hypot(c.vx,c.vy));
+   physiology(c,dt,light,movement);
+   ecologyTraits(c,dt,light,movement);
    specialize(c,dt,light,threat);
-   c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0])-(.43+c.m*.009)*(1-.75*c.resting)-Math.hypot(c.vx,c.vy)*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15-.28*c.chemical[0]-.48*c.chemical[1]-.12*c.chemical[2]));
-   if(c.team===1){stats.travel+=Math.hypot(c.vx,c.vy)*dt;stats.light+=light*dt}
+   c.energy=Math.min(c.m*2.7,c.energy+dt*(light*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0])-(.43+c.m*.009)*(1-.75*c.resting)-movement*.011*(1-.2*c.adapt[1])-c.roles[2]*.12-c.niche[0]*.15-.28*c.chemical[0]-.48*c.chemical[1]-.12*c.chemical[2]));
+   if(c.team===1){stats.travel+=movement*dt;stats.light+=light*dt}
    if(c.energy<0){c.energy=0;c.m=Math.max(0,c.m-dt*.48)}
    solarGrowth(c,dt,light);
    for(const p of nutrients(c,90)){if(p.mass>0&&dist(c,p)<r(c)+3){consume(c,p);p.mass=0}}
    filterFeed(c,dt,nutrients);
   }
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
-  const contacts=pairs(210);
+  const contacts=pairs(150);
   for(const [a,b] of contacts){
    if(a.m<=0||b.m<=0)continue;
-   let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,over=r(a)+r(b)-d;
+   let dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||.01,over=r(a)+r(b)-d;
    if(over<=0)continue;
    let big=a.m>b.m?a:b,small=big===a?b:a;
    if(big.team!==small.team&&big.m>small.m*1.3&&big.traits[1]>.27){
@@ -328,7 +325,7 @@ function createWorld(seed=42){
   }
   for(let i=cells.length-1;i>=0;i--)if(cells[i].m<=0){const record=lineages.get(cells[i].id);if(record)record.dead=time;cells.splice(i,1)}
   const ids=new Set(cells.map(c=>c.id)),seen=new Set();
-  for(let i=links.length-1;i>=0;i--){let l=links[i],key=[l.a,l.b].sort().join(":");if(l.a===l.b||!ids.has(l.a)||!ids.has(l.b)||seen.has(key))links.splice(i,1);else seen.add(key)}
+  for(let i=links.length-1;i>=0;i--){let l=links[i],key=Math.min(l.a,l.b)*100000000+Math.max(l.a,l.b);if(l.a===l.b||!ids.has(l.a)||!ids.has(l.b)||seen.has(key))links.splice(i,1);else seen.add(key)}
   mechanics(dt);
   network(dt,contacts);
   if(time>=nextTopology){topology();functionalRegions();nextTopology=time+.25;}

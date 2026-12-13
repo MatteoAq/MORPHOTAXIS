@@ -1,4 +1,4 @@
-/* Compare secondary anatomy LOD against a pinned renderer on a natural fixture.
+/* Compare exact anatomy against a pinned renderer on a natural fixture.
    node experiments/natural-render-fixture.js /tmp/scene.json 43 240
    git show d1a39ee169444dc8d53b381fa5a839b6694815d7:experiments/tissue-render.js > /tmp/anatomy-before.js
    node experiments/anatomy-lod.test.js /tmp/scene.json /tmp/anatomy-before.js
@@ -39,11 +39,11 @@ for(const zoom of [.4,.53,.8,1.2,3])for(const inspect of [false,true])for(const 
  const x=measure(old,zoom,inspect,staticOnly),y=measure(neo,zoom,inspect,staticOnly);
  assert.equal(x.cores,y.cores,'core count');assert.deepEqual(x.core,y.core,'core geometry/color/alpha');
  assert.equal(measure(old,zoom,inspect,staticOnly,true).signature,measure(neo,zoom,inspect,staticOnly,true).signature,'transport geometry/color/alpha');
- if(inspect||parts.every(q=>q.ry*zoom>=24))assert.equal(x.signature,y.signature,'inspection/full detail must be exact');
+ assert.equal(x.signature,y.signature,'anatomy must remain exact at every zoom and in both modes');
  assert.ok(y.batches<=x.batches,'packet count must not rise');assert.ok(y.ops<=x.ops,'path commands must not rise');
  if(!staticOnly)rows.push({zoom,inspect,batches:[x.batches,y.batches],operations:[x.ops,y.ops],cores:x.core.length,identical:x.signature===y.signature});
  tests++;
 }
 const overview=rows.find(r=>r.zoom===.53&&!r.inspect);
-if(data.meta?.seed===43&&data.meta?.postTransitionSeconds===240)assert.ok(overview.batches[1]<overview.batches[0],'dense fixture should reduce packets');
+assert.deepEqual(overview.batches,[overview.batches[0],overview.batches[0]],'dense overview must not lose anatomy packets');
 console.log(JSON.stringify({tests,active:parts.length,edges:data.edges.length,organs:sizes.size,rows},null,2));

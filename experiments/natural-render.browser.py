@@ -15,15 +15,19 @@ parser.add_argument('--zoom', type=float, default=.53)
 parser.add_argument('--screenshot', type=Path)
 parser.add_argument('--profile', action='store_true', help='instrument JS stages in a separate diagnostic run (not comparable to ABBA)')
 parser.add_argument('--retention-sweep', action='store_true', help='compare adaptive, direct-only and retained-only paths on the same runner')
+parser.add_argument('--policy-sweep', action='store_true', help='compare bounded adaptive fallback candidates')
+parser.add_argument('--motion', choices=('natural','pan'), default='natural', help='natural tracking or repeated manual camera motion')
 args = parser.parse_args()
 if args.seconds < 1 or args.zoom <= 0:
     parser.error('seconds >= 1 and zoom > 0 required')
 r = Path(__file__).parent
 source = (r / 'live.html').read_text()
 data = json.loads(args.fixture.read_text())
-if args.retention_sweep and args.baseline:
-    parser.error('retention sweep uses only the current renderer')
-variants = ['adaptive','direct','retained','retained','direct','adaptive'] if args.retention_sweep else (['old','new','new','old'] if args.baseline else ['new','new'])
+if sum((bool(args.baseline),args.retention_sweep,args.policy_sweep))>1:
+    parser.error('select only one comparison mode')
+variants = (['adaptive','brief','patient','retained','retained','patient','brief','adaptive'] if args.policy_sweep else
+            ['adaptive','direct','retained','retained','direct','adaptive'] if args.retention_sweep else
+            ['old','new','new','old'] if args.baseline else ['new','new'])
 results = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM', '/usr/bin/chromium'), headless=True, args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -35,11 +39,15 @@ with sync_playwright() as p:
             name = m[1]
             path = args.baseline if variant == 'old' and name == 'tissue-render.js' else r / name
             code = path.read_text()
-            if name == 'tissue-render.js' and args.retention_sweep:
+            if name == 'tissue-render.js' and (args.retention_sweep or args.policy_sweep):
                 if variant == 'direct':
                     old = 'if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;'
                     assert code.count(old) == 1
                     code = code.replace(old, 'if(true){directRemaining=0;saved=null;stats.directFrames++;')
+                elif variant in ('brief','patient'):
+                    old = '++streak>=3){directRemaining=8;'
+                    assert code.count(old) == 1
+                    code = code.replace(old, '++streak>='+('3' if variant=='brief' else '5')+'){directRemaining=4;')
                 elif variant == 'retained':
                     old = 'if(options.adaptiveDirect!==false){'
                     assert code.count(old) == 1
@@ -75,11 +83,19 @@ with sync_playwright() as p:
               lightLayer.render=wrap(lightLayer.render,'light');tissueLayer.render=wrap(tissueLayer.render,'tissue');
               if(membraneGPU)membraneGPU.render=wrap(membraneGPU.render,'gpu');world.step=wrap(world.step,'simulation');updateHUD=wrap(updateHUD,'HUD');
             }""")
+        if args.motion == 'pan':
+            # Exercise the same rendering and simulation with repeatable camera motion.
+            # Drive the camera during the frame callback using simulated time, not FPS.
+            pg.evaluate("""()=>{
+              const original=render,origin=world.time;
+              render=function(t){const u=t-origin;cam.x=world.W/2+Math.sin(u*2.7)*230;cam.y=world.H/2+Math.cos(u*2.1)*140;
+                zoom=.53*(1+.12*Math.sin(u*3.1));return original(t)};
+            }""")
         pg.evaluate('paused=false')
         result = pg.evaluate('''duration=>new Promise(resolve=>{const start=performance.now(),simStart=world.time,s={...tissueLayer.stats};let n=0,last=null;const intervals=[];
           function measure(t){if(last!==null)intervals.push(t-last);last=t;n++;if(t-start<duration)requestAnimationFrame(measure);else {paused=true;const elapsed=t-start;resolve({fps:(n-1)*1000/elapsed,simulated:world.time-simStart,wall:elapsed/1000,p95FrameMs:intervals.sort((a,b)=>a-b)[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,stats:Object.fromEntries(Object.entries(tissueLayer.stats).map(([k,v])=>[k,v-(s[k]||0)]))})}}
           requestAnimationFrame(measure)})''', args.seconds*1000)
-        q = {'variant':variant,'scene':scene,**result}
+        q = {'variant':variant,'motion':args.motion,'scene':scene,**result}
         if args.profile:
             q['profile'] = pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
             q['gpuStats'] = pg.evaluate('membraneGPU?.stats ?? null')

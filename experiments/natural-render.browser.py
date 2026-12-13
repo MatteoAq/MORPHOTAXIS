@@ -33,7 +33,7 @@ with sync_playwright() as p:
             path = args.baseline if variant == 'old' and name == 'tissue-render.js' else r / name
             code = path.read_text()
             if args.profile and name == 'tissue-render.js':
-                for fn in ('organContour', 'renderOrganOverview', 'drawAnatomy'):
+                for fn in ('organContour', 'renderOrganOverview', 'drawAnatomy', 'prepareGeometry', 'scope', 'snapshot', 'canReuse', 'drawEffects'):
                     original = 'function '+fn+'('
                     replacement = ("function "+fn+"(...args){const start=performance.now();try{return "+fn+
                                    "Impl(...args)}finally{window.__profileAdd?.('"+fn+"',performance.now()-start)}}\nfunction "+fn+"Impl(")

@@ -12,9 +12,9 @@ function createTissueWorld(model,environment={}){
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
  const food=(environment.food||[]).map(p=>({...p}));
- const signals=[],ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0};
- let time=0;
- const radius=p=>Math.max(1,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
+ const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0};
+ let time=Number.isFinite(environment.time)?environment.time:0;
+ const radius=p=>Math.max(.001,Math.sqrt(Math.max(0,p.mass)/p.initialMass));
  function illumination(p){let best=0;for(const l of lights)best=Math.max(best,1-distance(p,l)/l.r);return best}
  function mark(x,y,type=0){
   if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isInteger(type)||type<0||type>4)return false;

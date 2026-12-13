@@ -1,0 +1,61 @@
+name: Experimental anatomy benchmark
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/anatomy-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run existing JavaScript regressions
+        run: |
+          set -e
+          for test in experiments/*.test.js; do
+            if [ "$test" != experiments/anatomy-lod.test.js ]; then node "$test"; fi
+          done
+      - name: Reproduce naturally grown scene
+        run: |
+          mkdir -p audit
+          git show d1a39ee169444dc8d53b381fa5a839b6694815d7:experiments/tissue-render.js > /tmp/anatomy-before.js
+          node experiments/natural-render-fixture.js audit/fixture.json 43 240 | tee audit/fixture.log
+          node experiments/anatomy-lod.test.js audit/fixture.json /tmp/anatomy-before.js | tee audit/geometry.json
+      - name: Install Chromium driver
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Measure live frame loop (ABBA)
+        run: |
+          set -o pipefail
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 5 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
+      - name: Bundle playable prototype
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          source=Path('experiments/live.html')
+          text=source.read_text()
+          text=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (source.parent/m[1]).read_text()+'</script>',text)
+          Path('audit/MORPHOTAXIS_live_anatomy_lod.html').write_text(text)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-anatomy-audit
+          path: audit/
+          if-no-files-found: warn
+          retention-days: 7

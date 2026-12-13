@@ -63,10 +63,32 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
  const cols=nx/block,rows=ny/block,dirty=new Uint8Array(cols*rows);let rebuilt=0;
  let mask;
  const same=previous&&previous.cell===cell&&previous.ix===ix&&previous.iy===iy&&previous.nx===nx&&previous.ny===ny;
+ const overlap=previous&&Math.max(ix,previous.ix)<Math.min(ix+nx,previous.ix+previous.nx)&&Math.max(iy,previous.iy)<Math.min(iy+ny,previous.iy+previous.ny);
+ function flag(i,j){const k=i+j*cols;if(!dirty[k]){dirty[k]=1;rebuilt++}}
  function invalidate(p){if(!p)return;const x0=Math.max(0,Math.floor((p.x0-ix)/block)),x1=Math.min(cols-1,Math.floor((p.x1-ix)/block)),y0=Math.max(0,Math.floor((p.y0-iy)/block)),y1=Math.min(rows-1,Math.floor((p.y1-iy)/block));for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const k=i+j*cols;if(!dirty[k]){dirty[k]=1;rebuilt++}}}
- if(same){for(const [k,p] of primitives){const old=previous.primitives.get(k);if(old!==p){invalidate(old);invalidate(p)}}for(const [k,p] of previous.primitives)if(!primitives.has(k))invalidate(p)}else rebuilt=dirty.length;
- const full=!same||rebuilt>dirty.length*.6;
- if(full){mask=new Uint8Array(nx*ny);rebuilt=dirty.length}else{mask=previous.mask.slice();for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)if(dirty[i+j*cols])for(let y=j*block;y<(j+1)*block;y++)mask.fill(0,y*nx+i*block,y*nx+(i+1)*block)}
+ // The lattice is world-aligned. If its bounds shift, retain overlapping
+ // interior blocks. The old and new one-cell clipping rims must be repainted.
+ if(overlap&&!same){for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  const x=ix+i*block,y=iy+j*block;
+  if(x<previous.ix||y<previous.iy||x+block>previous.ix+previous.nx||y+block>previous.iy+previous.ny||
+   i===0||j===0||i===cols-1||j===rows-1||x===previous.ix||y===previous.iy||x+block===previous.ix+previous.nx||y+block===previous.iy+previous.ny)flag(i,j);
+ }}
+ if(overlap){const limit=dirty.length*.6;for(const [k,p] of primitives){if(rebuilt>limit)break;const old=previous.primitives.get(k);if(old!==p){invalidate(old);invalidate(p)}}if(rebuilt<=limit)for(const [k,p] of previous.primitives){if(rebuilt>limit)break;if(!primitives.has(k))invalidate(p)}}else rebuilt=dirty.length;
+ const full=!overlap||rebuilt>dirty.length*.6;
+ if(!full&&!rebuilt&&same&&previous.path)return {path:previous.path,loops:previous.loops,vertices:previous.vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{...previous,primitives},rebuilt:0,reused:dirty.length,painted:0,skipped:primitives.size,shifted:false};
+ if(full){mask=new Uint8Array(nx*ny);rebuilt=dirty.length}else{
+  mask=same?previous.mask.slice():new Uint8Array(nx*ny);
+  if(!same){const x0=Math.max(ix,previous.ix),x1=Math.min(ix+nx,previous.ix+previous.nx),y0=Math.max(iy,previous.iy),y1=Math.min(iy+ny,previous.iy+previous.ny);
+   for(let y=y0;y<y1;y++){const start=(y-previous.iy)*previous.nx+x0-previous.ix;mask.set(previous.mask.subarray(start,start+x1-x0),(y-iy)*nx+x0-ix)}
+  }
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)if(dirty[i+j*cols])for(let y=j*block;y<(j+1)*block;y++)mask.fill(0,y*nx+i*block,y*nx+(i+1)*block);
+ }
+ // Integral image of dirty blocks: reject primitives that cannot paint a
+ // changed sample before solving their ellipse or bridge scanlines.
+ const pitch=cols+1,prefix=full?null:new Uint16Array(pitch*(rows+1));
+ if(prefix)for(let y=0;y<rows;y++){let row=0;for(let x=0;x<cols;x++){row+=dirty[x+y*cols];prefix[(y+1)*pitch+x+1]=prefix[y*pitch+x+1]+row}}
+ function touchesDirty(p){const x0=Math.max(0,Math.floor((p.x0-ix)/block)),x1=Math.min(cols-1,Math.floor((p.x1-ix)/block)),y0=Math.max(0,Math.floor((p.y0-iy)/block)),y1=Math.min(rows-1,Math.floor((p.y1-iy)/block));if(x0>x1||y0>y1)return false;return prefix[(y1+1)*pitch+x1+1]-prefix[y0*pitch+x1+1]-prefix[(y1+1)*pitch+x0]+prefix[y0*pitch+x0]>0}
+ let painted=0,skipped=0;
  function paint(p){const y0=Math.max(1,p.y0-iy),y1=Math.min(ny-2,p.y1-iy);for(let y=y0;y<=y1;y++){
   const dy=(iy+y+.5)*cell-p.y;let lo,hi;
   if(p.A){const B=p.B*dy,D=B*B-4*p.A*(p.C*dy*dy-1);if(D<0)continue;const root=Math.sqrt(D);lo=(-B-root)/(2*p.A);hi=(-B+root)/(2*p.A)}
@@ -77,7 +99,7 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
   const l=Math.max(1,Math.ceil((p.x+lo)/cell-ix-.5-1e-9)),h=Math.min(nx-2,Math.floor((p.x+hi)/cell-ix-.5+1e-9));if(l>h)continue;
   if(full)mask.fill(1,y*nx+l,y*nx+h+1);else{const row=Math.floor(y/block)*cols;for(let i=Math.floor(l/block);i<=Math.floor(h/block);i++)if(dirty[row+i])mask.fill(1,y*nx+Math.max(l,i*block),y*nx+Math.min(h+1,(i+1)*block))}
  }}
- if(rebuilt)for(const p of primitives.values())paint(p);
+ if(full){for(const p of primitives.values())paint(p);painted=primitives.size}else if(rebuilt)for(const p of primitives.values())if(touchesDirty(p)){paint(p);painted++}else skipped++;
  const reused=dirty.length-rebuilt;
  // Join all local occupancy blocks before tracing. Internal block edges do
  // not enter the path. Packed directed edges avoid allocating an object per side.
@@ -112,7 +134,7 @@ function organContour(parts,bonds,zoom,previous=null,crop=null){
   }
   loops.push(xy);path.moveTo((xy[2*n-2]+xy[0])/2,(xy[2*n-1]+xy[1])/2);for(let i=0;i<n;i++){const a=2*i,b=2*((i+1)%n);path.quadraticCurveTo(xy[a],xy[a+1],(xy[a]+xy[b])/2,(xy[a+1]+xy[b+1])/2)}path.closePath();
  }
- return {path,loops,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives},rebuilt,reused};
+ return {path,loops,vertices,x0:minX,y0:minY,x1:maxX,y1:maxY,field:{cell,ix,iy,nx,ny,mask,primitives,path,loops,vertices},rebuilt,reused,painted,skipped,shifted:!same&&!full};
 }
 function drawOrganLabels(ctx,world,g,camera,viewport){
  const {x,y,zoom}=camera,{w,h}=viewport;

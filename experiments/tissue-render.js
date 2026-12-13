@@ -3,6 +3,9 @@
 'use strict';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const palette=[[126,184,108],[105,174,168],[186,135,105],[184,171,103]];
+function physiologyColor(p){
+ const colors=[[126,184,108],[205,130,95],[111,166,205]],base=[111,159,153],v=p.traits,total=v.reduce((s,n)=>s+n,0),strength=Math.min(.94,total*.85);return base.map((n,i)=>Math.round(n*(1-strength)+strength*colors.reduce((s,c,j)=>s+c[i]*v[j],0)/Math.max(.001,total)));
+}
 function rgb(c,a=1){return `rgba(${c.join(',')},${a})`}
 function geometry(p){
  const r=Math.sqrt(p.mass)*4.1;
@@ -31,15 +34,18 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
  for(const [team,group] of groups){
   ctx.fillStyle=team===1?'#70a99a':'#597977';ctx.fill(group.outer);ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(group.inner);
   ctx.save();ctx.clip(group.inner);
-  for(const q of group.parts){const p=q.p,base=palette[p.role]||palette[1],c=viewMode?base:[Math.round(base[0]*.78),Math.round(base[1]*.83),Math.round(base[2]*.86)],grad=ctx.createRadialGradient(q.x-q.ry*.18,q.y-q.ry*.22,0,q.x,q.y,q.rx);
+  for(const q of group.parts){const p=q.p,base=viewMode?(palette[p.role]||palette[1]):physiologyColor(p),c=viewMode?base:[Math.round(base[0]*.78),Math.round(base[1]*.83),Math.round(base[2]*.86)],grad=ctx.createRadialGradient(q.x-q.ry*.18,q.y-q.ry*.22,0,q.x,q.y,q.rx);
    grad.addColorStop(0,rgb(c,.66));grad.addColorStop(.55,rgb(c,.25));grad.addColorStop(1,rgb(c,0));ctx.fillStyle=grad;ctx.fillRect(q.x-q.rx,q.y-q.rx,q.rx*2,q.rx*2);
   }
   // Network lines indicate transport, not artificial borders between patches.
   for(const {a,b,e} of group.edges){const flow=e.flow||0,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,bend=Math.sin(e.a*1.7+e.b)*Math.min(14,d*.07),mx=(a.x+b.x)/2-dy/d*bend,my=(a.y+b.y)/2+dx/d*bend;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=flow>=0?'#b3d8b14d':'#a2cde257';ctx.lineWidth=Math.max(.65/zoom,Math.min(a.ry,b.ry)*.05);ctx.lineCap='round';ctx.stroke();
    if(Math.abs(flow)>.035&&zoom>.25){const u=((t*.35*Math.sign(flow)+e.a*.137)%1+1)%1;ctx.beginPath();ctx.arc((1-u)**2*a.x+2*u*(1-u)*mx+u*u*b.x,(1-u)**2*a.y+2*u*(1-u)*my+u*u*b.y,1.5/zoom,0,TAU);ctx.fillStyle='#d5f1c8';ctx.fill()}
   }
-  for(const q of group.parts){const p=q.p,detail=q.ry*zoom;if(detail<4)continue;const color=palette[p.role]||palette[1];ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.angle);
+  for(const q of group.parts){const p=q.p,detail=q.ry*zoom;if(detail<4)continue;const color=viewMode?(palette[p.role]||palette[1]):physiologyColor(p);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.angle);
    const energy=clamp(p.energy/(p.mass*2.7),0,1);ctx.globalAlpha=.35+energy*.5;
+   if(!viewMode&&p.traits[0]>.24){const amount=Math.min(6,Math.ceil(p.traits[0]*5));ctx.fillStyle=rgb([121,189,106],.76);ctx.strokeStyle=rgb([178,220,150],.64);ctx.lineWidth=Math.max(.65/zoom,q.ry*.028);ctx.beginPath();for(let i=0;i<amount;i++){const u=(i+.5)/amount*2-1,x=u*q.rx*.69,y=Math.sin(i*2.4+p.id)*q.ry*.26,rx=q.rx*.15,ry=q.ry*.10;ctx.moveTo(x+rx,y);ctx.ellipse(x,y,rx,ry,0,0,TAU)}ctx.fill();ctx.stroke()}
+   if(p.role===1){ctx.strokeStyle=rgb(color,.55);ctx.lineWidth=Math.max(.65/zoom,q.ry*.05);ctx.beginPath();ctx.moveTo(-q.rx*.68,0);ctx.bezierCurveTo(-q.rx*.18,q.ry*.13,q.rx*.18,-q.ry*.13,q.rx*.68,0);ctx.stroke()}
+   if(p.count<=4){ctx.fillStyle=rgb(color,.5);ctx.strokeStyle=rgb(color,.85);ctx.lineWidth=Math.max(.65/zoom,q.ry*.035);ctx.beginPath();ctx.ellipse(-q.rx*.05,q.ry*.04,q.rx*.15,q.ry*.19,0,0,TAU);ctx.fill();ctx.stroke()}
    if(p.role===0){ctx.strokeStyle=rgb(color,.7);ctx.lineWidth=Math.max(.7/zoom,q.ry*.065);ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(-q.rx*.48,i*q.ry*.26);ctx.bezierCurveTo(-q.rx*.14,(i+.32)*q.ry*.26,q.rx*.14,(i-.32)*q.ry*.26,q.rx*.48,i*q.ry*.26)}ctx.stroke()}
    else if(p.role===2){ctx.strokeStyle=rgb(color,.7);ctx.lineWidth=Math.max(.7/zoom,q.ry*.075);ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(i*q.rx*.24,-q.ry*.38);ctx.quadraticCurveTo((i+.32)*q.rx*.24,0,i*q.rx*.24,q.ry*.38)}ctx.stroke()}
    else if(p.role===3){ctx.fillStyle=rgb(color,.65);ctx.beginPath();ctx.ellipse(0,0,q.rx*.24,q.ry*.25,0,0,TAU);ctx.fill()}

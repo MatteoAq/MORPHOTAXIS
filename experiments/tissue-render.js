@@ -31,7 +31,7 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
  for(const p of world.patches){if(p.mass<=0)continue;const q=geometry(p);g.set(p.id,q);if(!groups.has(p.team))groups.set(p.team,{outer:new Path2D(),inner:new Path2D(),parts:[],edges:[]});const group=groups.get(p.team);if(visible(q,q.rx*1.2)){lobe(group.outer,q,1.035,t);lobe(group.inner,q,1,t);group.parts.push(q)}}
  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,Math.hypot(a.x-b.x,a.y-b.y)/2+Math.max(a.rx,b.rx)))continue;const group=groups.get(a.p.team);bridge(group.outer,a,b,e,1.09);bridge(group.inner,a,b,e,1);group.edges.push({a,b,e})}
  ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
- for(const [team,group] of groups){
+ for(const [team,group] of [...groups].sort((a,b)=>(a[0]===1)-(b[0]===1))){
   ctx.fillStyle=team===1?'#70a99a':'#597977';ctx.fill(group.outer);ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(group.inner);
   ctx.save();ctx.clip(group.inner);
   for(const q of group.parts){const p=q.p,base=viewMode?(palette[p.role]||palette[1]):physiologyColor(p),c=viewMode?base:[Math.round(base[0]*.78),Math.round(base[1]*.83),Math.round(base[2]*.86)],grad=ctx.createRadialGradient(q.x-q.ry*.18,q.y-q.ry*.22,0,q.x,q.y,q.rx);

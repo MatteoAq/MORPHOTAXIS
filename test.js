@@ -119,3 +119,23 @@ const started=Date.now();for(let i=0;i<180;i++)large.step(1/60);
 assert.ok(large.cells.length>=500&&large.cells.length<=large.MAX_CELLS,"large simulation population");
 assert.ok(large.cells.every(c=>[c.x,c.y,c.m,c.energy,...c.relay].every(Number.isFinite)),"finite large simulation");
 console.log("PASS: distributed signal, decay, autonomous growth, 500-cell stress test ("+(Date.now()-started)+" ms)");
+
+const organs=createWorld(61);organs.cells.splice(1);organs.food.splice(0);
+const sun=organs.cells[0];sun.x=500;sun.y=420;sun.traits=[.9,.05,.05];sun.energy=55;
+const trunk=organs.cell(540,420,1,22,[.1,.1,.1],30);
+const tip=organs.cell(580,420,1,22,[.1,.1,.1],12);
+organs.links.push({a:sun.id,b:trunk.id,rest:1.04,strain:0,flow:0,stress:0},{a:trunk.id,b:tip.id,rest:1.04,strain:0,flow:0,stress:0});
+organs.topology();
+for(let i=0;i<1200;i++){trunk.throughput=5;organs.specialize(sun,1/30,1,0);organs.specialize(trunk,1/30,0,0);organs.specialize(tip,1/30,0,1)}
+assert.ok(sun.tissue[0]>sun.tissue[1]&&trunk.tissue[1]>trunk.tissue[0]&&tip.tissue[2]>tip.tissue[0],"local differentiation from distinct conditions");
+const regions=organs.functionalRegions();
+assert.equal(regions.length,3);assert.equal(new Set(organs.cells.map(c=>c.region)).size,3);
+const totalEnergy=organs.cells.reduce((sum,c)=>sum+c.energy,0);
+organs.network(.05);assert.ok(Math.abs(organs.cells.reduce((sum,c)=>sum+c.energy,0)-totalEnergy)<1e-8,"regional transport conserves energy");
+assert.ok(organs.stats.regionalTransport>0,"transfer between regions");
+const massBefore=sun.m,energyBefore=sun.energy;
+organs.solarGrowth(sun,1,0);assert.equal(sun.m,massBefore);
+organs.solarGrowth(sun,1,1);assert.ok(sun.m>massBefore);
+assert.ok(Math.abs((sun.m-massBefore)*8-(energyBefore-sun.energy))<1e-8,"photosynthetic growth consumes energy");
+assert.ok(ecology.cells.every(c=>c.tissue.every(v=>Number.isFinite(v)&&v>=0&&v<=1)),"bounded functional tissue");
+console.log("PASS: functional regions, interregional exchange and energy-limited solar growth");

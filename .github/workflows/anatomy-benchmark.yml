@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/anatomy-benchmark.yml'
       - 'experiments/natural-render.browser.py'
+concurrency:
+  group: morphotaxis-experimental-render-benchmark
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -33,6 +36,7 @@ jobs:
           set -o pipefail
           mkdir -p audit
           git show d1a39ee169444dc8d53b381fa5a839b6694815d7:experiments/tissue-render.js > /tmp/anatomy-before.js
+          git show cb60b62878cade9d84ed6c8bde988df2845030f3:experiments/tissue-render.js > /tmp/geometry-before.js
           node experiments/natural-render-fixture.js audit/fixture.json 43 240 | tee audit/fixture.log
           node experiments/anatomy-lod.test.js audit/fixture.json /tmp/anatomy-before.js | tee audit/geometry.json
           node experiments/single-contour-parity.test.js /tmp/anatomy-before.js | tee audit/single-contours.json
@@ -41,10 +45,14 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Verify exact shared geometry in Chromium
+        run: |
+          set -o pipefail
+          python experiments/shared-geometry.browser.test.py audit/fixture.json /tmp/geometry-before.js | tee audit/shared-geometry.json
       - name: Measure live frame loop (ABBA)
         run: |
           set -o pipefail
-          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/anatomy-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
+          python experiments/natural-render.browser.py audit/fixture.json --baseline /tmp/geometry-before.js --seconds 8 --zoom .53 --screenshot audit/overview.png | tee audit/live-abba.jsonl
       - name: Profile live frame stages separately
         run: |
           set -o pipefail
@@ -57,7 +65,7 @@ jobs:
           source=Path('experiments/live.html')
           text=source.read_text()
           text=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (source.parent/m[1]).read_text()+'</script>',text)
-          Path('audit/MORPHOTAXIS_live_exact_contours.html').write_text(text)
+          Path('audit/MORPHOTAXIS_live_shared_geometry.html').write_text(text)
           PY
       - uses: actions/upload-artifact@v4
         if: always()

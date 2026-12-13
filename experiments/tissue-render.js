@@ -38,7 +38,7 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
    grad.addColorStop(0,rgb(c,.66));grad.addColorStop(.55,rgb(c,.25));grad.addColorStop(1,rgb(c,0));ctx.fillStyle=grad;ctx.fillRect(q.x-q.rx,q.y-q.rx,q.rx*2,q.rx*2);
   }
   // Network lines indicate transport, not artificial borders between patches.
-  for(const {a,b,e} of group.edges){const flow=e.flow||0,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,bend=Math.sin(e.a*1.7+e.b)*Math.min(14,d*.07),mx=(a.x+b.x)/2-dy/d*bend,my=(a.y+b.y)/2+dx/d*bend;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=flow>=0?'#b3d8b14d':'#a2cde257';ctx.lineWidth=Math.max(.65/zoom,Math.min(a.ry,b.ry)*.05);ctx.lineCap='round';ctx.stroke();
+  for(const {a,b,e} of group.edges){const flow=e.flow||0,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,bend=Math.sin(e.a*1.7+e.b)*Math.min(14,d*.07),mx=(a.x+b.x)/2-dy/d*bend,my=(a.y+b.y)/2+dx/d*bend;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=viewMode&&a.p.organ!=null&&a.p.organ===b.p.organ?rgb(palette[a.p.role],.65):flow>=0?'#b3d8b14d':'#a2cde257';ctx.lineWidth=Math.max(.65/zoom,Math.min(a.ry,b.ry)*.05);ctx.lineCap='round';ctx.stroke();
    if(Math.abs(flow)>.035&&zoom>.25){const u=((t*.35*Math.sign(flow)+e.a*.137)%1+1)%1;ctx.beginPath();ctx.arc((1-u)**2*a.x+2*u*(1-u)*mx+u*u*b.x,(1-u)**2*a.y+2*u*(1-u)*my+u*u*b.y,1.5/zoom,0,TAU);ctx.fillStyle='#d5f1c8';ctx.fill()}
   }
   for(const q of group.parts){const p=q.p,detail=q.ry*zoom;if(detail<4)continue;const color=viewMode?(palette[p.role]||palette[1]):physiologyColor(p);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.angle);
@@ -66,6 +66,17 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
   const nx=-dy/d,ny=dx/d,mx=(a.x+b.x)/2+nx*Math.min(12,d*.12),my=(a.y+b.y)/2+ny*Math.min(12,d*.12);
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=parasite?'#bc8ad4c0':'#d0ca8db0';ctx.lineWidth=1.7/zoom;ctx.stroke();
   const phase=(t*.9+p.id*.13)%1,u=!parasite&&p.partnerFlow<0?1-phase:phase,v=1-u;ctx.beginPath();ctx.arc(v*v*a.x+2*u*v*mx+u*u*b.x,v*v*a.y+2*u*v*my+u*u*b.y,2/zoom,0,TAU);ctx.fillStyle=parasite?'#e1b4ef':'#e5e0b1';ctx.fill();
+ }
+ if(viewMode&&world.organs){
+  const names=['Фотосинтез','Транспорт','Защита','Рост'],labels=[];
+  ctx.font=(12/zoom)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const organ of world.organs){if(organ.team!==1)continue;
+   const parts=organ.members.map(id=>g.get(id)).filter(q=>q&&q.p.organ===organ.id&&q.p.role===organ.role);if(!parts.length)continue;
+   const mass=parts.reduce((s,q)=>s+q.p.mass,0),px=parts.reduce((s,q)=>s+q.x*q.p.mass,0)/mass,py=Math.min(...parts.map(q=>q.y-Math.hypot(q.rx*Math.sin(q.angle),q.ry*Math.cos(q.angle))))-10/zoom;
+   const sx=(px-x)*zoom+w/2,sy=(py-y)*zoom+h/2,label=names[organ.role]+(parts.length>1?' · '+parts.length:'');
+   const width=ctx.measureText(label).width*zoom+12;if(sx-width/2<8||sx+width/2>w-8||sy<75||sy>h-125||labels.some(q=>Math.abs(q.x-sx)<(q.w+width)/2&&Math.abs(q.y-sy)<21))continue;
+   labels.push({x:sx,y:sy,w:width});ctx.strokeStyle='#07191d';ctx.lineWidth=3.4/zoom;ctx.strokeText(label,px,py);ctx.fillStyle=rgb(palette[organ.role]);ctx.fillText(label,px,py);
+  }
  }
  ctx.restore();
  return {patches:g.size,visible:[...groups.values()].reduce((s,q)=>s+q.parts.length,0),links:[...groups.values()].reduce((s,q)=>s+q.edges.length,0),membranes:groups.size*2};

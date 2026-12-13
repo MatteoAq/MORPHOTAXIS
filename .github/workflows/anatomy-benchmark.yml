@@ -43,7 +43,7 @@ jobs:
           node experiments/single-contour-parity.test.js /tmp/anatomy-before.js | tee audit/single-contours.json
       - name: Install Chromium driver
         run: |
-          python -m pip install playwright
+          python -m pip install playwright pillow
           python -m playwright install --with-deps chromium
           echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - name: Verify exact shared geometry in Chromium
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           for dpr in 1 2; do
-            python experiments/opaque-canvas.browser.test.py audit/fixture.json --dpr "$dpr" | tee "audit/opaque-parity-dpr$dpr.json"
+            python experiments/opaque-canvas.browser.test.py audit/fixture.json --dpr "$dpr" --output audit/opaque-diagnostics | tee "audit/opaque-parity-dpr$dpr.json"
           done
       - name: Compare opaque canvas during natural tracking (ABBA)
         run: |

@@ -227,8 +227,10 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
 }
 // Retain the native-resolution, procedurally drawn membrane layer while its
 // projection is stable. This is a private framebuffer, not an image asset.
-function createTissueLayer(makeCanvas){
- let saved=null,surface=null;const stats={rebuilds:0,reuses:0,translated:0};
+function createTissueLayer(makeCanvas,options={}){
+ let saved=null,surface=null,streak=0,directRemaining=0,worldRef=null,lastTime=-Infinity;
+ const stats={rebuilds:0,reuses:0,translated:0,directFrames:0};
+ function clear(){saved=null;surface=null;streak=0;directRemaining=0;worldRef=null;lastTime=-Infinity}
  const pad=48;
  // Capture only the body geometry that the padded layer actually renders.
  // Long bridges can enter the view even when both endpoint membranes are outside.
@@ -273,8 +275,22 @@ function createTissueLayer(makeCanvas){
   for(const f of flows.values()){ctx.fillStyle=rgb([213,241,200],f.alpha);ctx.fill(f.path)}ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(damage);drawRelations(ctx,g,visible,zoom,t);if(mode)drawOrganLabels(ctx,world,g,camera,view);ctx.restore();
  }
  function render(ctx,world,camera,view,t,mode=false){
-  if(!world.organs||world.patches.length<80||(view.w+2*pad)*(view.h+2*pad)*(view.dpr||1)**2>16000000){saved=null;surface=null;return renderTissues(ctx,world,camera,view,t,mode)}
+  if(!world.organs||world.patches.length<80||(view.w+2*pad)*(view.h+2*pad)*(view.dpr||1)**2>16000000){clear();return renderTissues(ctx,world,camera,view,t,mode)}
+  // A framebuffer is useful when it survives several frames. If successive
+  // frames invalidate it, skip the redundant full-screen clear and copy.
+  // Probe retention again after a bounded burst so calm tissue recovers reuse.
+  if(worldRef!==world||t<lastTime){clear();worldRef=world}
+  const advanced=t>lastTime;lastTime=t;
   let offset=canReuse(world,camera,view,t,mode);
+  if(options.adaptiveDirect!==false){
+   if(offset)streak=0;
+   else if(saved&&advanced&&++streak>=3){directRemaining=8;streak=0}
+   if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;
+    ctx.save();ctx.translate(-pad,-pad);
+    const result=renderOrganOverview(ctx,world,camera,{w:view.w+2*pad,h:view.h+2*pad},t,mode,true);
+    ctx.restore();drawEffects(ctx,world,camera,view,t,mode);return result;
+   }
+  }
   if(!offset){
    if(!surface)surface=makeCanvas();const w=view.w+pad*2,h=view.h+pad*2,dpr=view.dpr||1,sw=Math.ceil(w*dpr),sh=Math.ceil(h*dpr);if(surface.width!==sw||surface.height!==sh){surface.width=sw;surface.height=sh}const c=surface.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
    const result=renderOrganOverview(c,world,camera,{w,h},t,mode,true);
@@ -283,7 +299,7 @@ function createTissueLayer(makeCanvas){
   const scale=camera.zoom/saved.zoom,dx=(saved.x+offset.tx-camera.x)*camera.zoom,dy=(saved.y+offset.ty-camera.y)*camera.zoom,w=(view.w+2*pad)*scale,h=(view.h+2*pad)*scale;
   ctx.drawImage(surface,view.w/2+dx-w/2,view.h/2+dy-h/2,w,h);drawEffects(ctx,world,camera,view,t,mode);return saved.result;
  }
- return {render,stats,clear(){saved=null;surface=null}};
+ return {render,stats,clear};
 }
 const api={geometry,renderTissues,organContour,detailWeight,createTissueLayer};if(typeof module!=='undefined')module.exports=api;else root.TissueRender=api;
 })(typeof window==='undefined'?globalThis:window);

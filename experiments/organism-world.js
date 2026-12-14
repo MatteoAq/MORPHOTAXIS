@@ -16,6 +16,10 @@ function createOrganismWorld(seed=42,options={}){
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const W=2600,H=1800,MAX_ORGANISMS=120,organisms=[],food=[],signals=[],history=[],lineages=new Map();
  const lights=[{x:500,y:420,r:480},{x:2050,y:1250,r:520},{x:1650,y:280,r:300},{x:1300,y:900,r:240}];
+ // A colony is a population of separate living organisms, not the anatomy of one.
+ const collective={active:false,enteredAt:null,supercolony:false,stable:0,establishedAt:null,lastSample:0};
+ const COLONY_RULES=Object.freeze({reserve:8,minMembers:6,groupRadius:260,separation:600,hold:30});
+ const ownMembers=()=>organisms.filter(c=>c.team===1&&c.m>=4);
  const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,signal:0,solarGrowth:0,evolutions:0,ownEvolutions:0,autoBirths:0};
  const ledger={foodMass:0,foodEnergy:0,solarEnergy:0,solarMass:0,metabolism:0,growthEnergy:0,starvation:0,predationWaste:0,predationEnergy:0,overflow:0,detritusMass:0,detritusEnergy:0};
  const r=c=>4.1*Math.sqrt(Math.max(0,c.m)),capacity=c=>STAGES[c.stage].capacity;
@@ -28,7 +32,27 @@ function createOrganismWorld(seed=42,options={}){
   if(team===1&&playerId===null)playerId=c.id;
   return c;
  }
- const player=()=>organisms.find(c=>c.id===playerId&&c.m>=4)||null;
+ const player=()=>organisms.find(c=>c.id===playerId&&c.m>=4)||(collective.active?ownMembers().reduce((a,c)=>!a||c.m>a.m?c:a,null):null);
+ function canEnterCollective(){const members=ownMembers();return !collective.active&&!!player()&&members.length>=2&&members.some(c=>c.stage>=1)}
+ function enterCollective(){if(!canEnterCollective())return false;collective.active=true;collective.enteredAt=time;collective.lastSample=time;return true}
+ function colonyStatus(){
+  const members=ownMembers(),groups=[],remaining=new Set(members);
+  let mass=0,energy=0,highest=0;const traits=Array(7).fill(0);
+  for(const c of members){mass+=c.m;energy+=c.energy;highest=Math.max(highest,c.stage);for(let i=0;i<7;i++)traits[i]+=(i<3?c.traits[i]:c.niche[i-3])*c.m}
+  // Spatial connectivity is evaluated on actual separate bodies. No internal
+  // tissue simulation and no new particles are spawned for a colony.
+  while(remaining.size){
+   const group=[remaining.values().next().value];remaining.delete(group[0]);
+   for(let i=0;i<group.length;i++)for(const c of remaining){if(dist(group[i],c)<=COLONY_RULES.groupRadius){group.push(c);remaining.delete(c)}}
+   const count=group.length,x=group.reduce((v,c)=>v+c.x,0)/count,y=group.reduce((v,c)=>v+c.y,0)/count,m=group.reduce((v,c)=>v+c.m,0),e=group.reduce((v,c)=>v+c.energy,0);
+   groups.push({count,x,y,mass:m,energy:e,viable:count>=2&&e>=m*.85,ids:group.map(c=>c.id)});
+  }
+  const viable=groups.filter(g=>g.viable);let separated=false;
+  for(let i=0;i<viable.length;i++)for(let j=i+1;j<viable.length;j++)if(dist(viable[i],viable[j])>=COLONY_RULES.separation)separated=true;
+  return {count:members.length,mass,energy,highest,traits:traits.map(v=>mass?v/mass:0),groups,viableGroups:viable.length,ready:members.length>=COLONY_RULES.minMembers&&separated,stable:collective.stable,supercolony:collective.supercolony};
+ }
+ function updateCollective(){if(!collective.active||time-collective.lastSample<.5)return;const dt=time-collective.lastSample;collective.lastSample=time;if(collective.supercolony)return;const status=colonyStatus();collective.stable=status.ready?Math.min(COLONY_RULES.hold,collective.stable+dt):0;if(collective.stable>=COLONY_RULES.hold){collective.supercolony=true;collective.establishedAt=time}}
+
  function pellet(x=rand()*W,y=rand()*H,type=Math.floor(rand()*3),mass=1.5+rand()*2){food.push({x,y,type,mass,phase:rand()*6.28})}
  function renew(){
   const type=Math.floor(rand()*3);
@@ -60,7 +84,13 @@ function createOrganismWorld(seed=42,options={}){
   stats.evolutions++;if(c.id===playerId)stats.ownEvolutions++;
   return true;
  }
- function canSplit(c){return !!c&&organisms.includes(c)&&c.m>=STAGES[c.stage].reproduce&&c.energy>=Math.max(24,c.m*1.1)&&c.cd<=0&&organisms.length<MAX_ORGANISMS}
+ function canSplit(c){
+  if(!c||!organisms.includes(c)||c.m<STAGES[c.stage].reproduce||c.energy<Math.max(24,c.m*1.1)||c.cd>0||organisms.length>=MAX_ORGANISMS)return false;
+  // Leave a small reproductive opportunity for the player's lineage. This
+  // is a safety allocation within the existing world budget, not extra bodies.
+  if(c.team!==1&&organisms.length>=MAX_ORGANISMS-COLONY_RULES.reserve&&organisms.length>=MAX_ORGANISMS-Math.max(0,COLONY_RULES.reserve-ownMembers().length))return false;
+  return true;
+ }
  function split(c,angle=c.heading+Math.PI/2){
   if(!canSplit(c))return null;
   const m=c.m/2,energy=c.energy/2,d=4.1*Math.sqrt(m)*1.05;
@@ -89,7 +119,7 @@ function createOrganismWorld(seed=42,options={}){
   if(a.team===1)stats.fusions++;return true;
  }
  function mark(x,y,type=0){
-  if(!Number.isInteger(type)||type<0||type>4||!Number.isFinite(x)||!Number.isFinite(y)||(type>=2&&!(player()?.stage>=1)))return false;
+  if(!Number.isInteger(type)||type<0||type>4||!Number.isFinite(x)||!Number.isFinite(y)||(type>=2&&!(collective.active?ownMembers().some(c=>c.stage>=1):player()?.stage>=1)))return false;
   if(signals.length>=8)signals.shift();signals.push({x:clamp(x,0,W),y:clamp(y,0,H),type,life:18,radius:type<2?650:260});stats.signal++;return true;
  }
  function spatial(items,size=180){
@@ -159,7 +189,7 @@ function createOrganismWorld(seed=42,options={}){
  function step(dt,input={}){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
   for(let i=signals.length-1;i>=0;i--){signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
-  const core=player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
+  const core=collective.active?null:player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
   for(const c of organisms){
    if(c.m<4)continue;c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
    let ax=0,ay=0,threat=c.damage;const steer=(x,y,k)=>{const dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
@@ -219,7 +249,7 @@ function createOrganismWorld(seed=42,options={}){
   for(const c of organisms.slice()){
    if(c.m<4){if(c.m>0)pellet(c.x,c.y,1,c.m);ledger.detritusMass+=c.m;ledger.detritusEnergy+=c.energy;c.m=c.energy=0;lineages.get(c.id).dead=time;organisms.splice(organisms.indexOf(c),1);continue}
    confine(c);
-   if(c.id!==playerId&&canSplit(c)){
+   if((collective.active||c.id!==playerId)&&canSplit(c)){
     const localDensity=contactNear(c,180,scratch).filter(o=>o!==c&&o.m>=4&&dist(c,o)<180).length;
     if(localDensity<6){c.growth+=dt*(.09+.13*c.tissue[3]+.3*c.chemical[2]);if(c.growth>=1){if(split(c)&&c.team===1)stats.autoBirths++}}
     else c.growth=Math.max(0,c.growth-dt*.1);
@@ -227,6 +257,7 @@ function createOrganismWorld(seed=42,options={}){
   }
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   if(options.renew!==false){const rate=Math.min(65,Math.max(0,(Math.min(900,600+organisms.length*2)-food.length)*.17));for(let n=rate*dt;n>0;n--)if(rand()<Math.min(1,n))renew()}
+  updateCollective();
   if(time>=nextCensus){history.push({time,populations:census()});if(history.length>300)history.shift();nextCensus=time+5}
  }
  if(!options.empty){
@@ -242,7 +273,7 @@ function createOrganismWorld(seed=42,options={}){
  }
  // cells is a read-only compatibility alias for the existing cell-effect renderer.
  // It is the same array of independent bodies, not an internal simulation.
- return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
+ return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
 }
 const api={createOrganismWorld,STAGES};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
 })(typeof window==="undefined"?globalThis:window);

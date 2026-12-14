@@ -26,12 +26,17 @@ function balanceDiet(values,preferred=-1){
  return values;
 }
 function specialization(c){
- if(!c)return {...SPECIALIZATIONS[0],strength:0};
+ if(!c)return {...SPECIALIZATIONS[0],strength:0,secondary:[]};
  const [green,meat,mineral]=c.traits,[filter,parasite,symbiosis,rest]=c.niche,[sun,prey,host,sieve,exchange,carrion,graze]=c.practice;
  const scores=[green*(.4+.6*graze)*(1-.35*sun),green*(.40+.60*sun)*(1-.20*graze),meat*(.4+.6*carrion)*(1-.60*prey),meat*(.40+.60*prey)*(1-.20*carrion),mineral,filter*(.45+.55*sieve),parasite*(.45+.55*host),symbiosis*(.45+.55*exchange),rest];
  if(sun<.12)scores[1]=0;else if(graze<.05)scores[0]=0;if(prey<.08)scores[3]=0;else if(carrion<.05)scores[2]=0;if(host<.05)scores[6]=0;if(sieve<.05)scores[5]=0;if(exchange<.05)scores[7]=0;
- let best=-1,strength=.34;for(let i=0;i<scores.length;i++)if(scores[i]>strength){best=i;strength=scores[i]}
- return {...SPECIALIZATIONS[best+1],strength:best<0?0:strength};
+ // Filtration, exchange and dormancy are supporting strategies, not
+ // alternatives to the nutrient allocation that determines anatomy.
+ const primary=[0,1,2,3,4,6],support=[5,7,8];let best=-1,strength=.34;
+ for(const i of primary)if(scores[i]>strength){best=i;strength=scores[i]}
+ const secondary=support.filter(i=>scores[i]>.40).sort((a,b)=>scores[b]-scores[a]).map(i=>SPECIALIZATIONS[i+1]);
+ if(best<0)for(const i of support)if(scores[i]>strength){best=i;strength=scores[i]}
+ const role=SPECIALIZATIONS[best+1];return {...role,strength:best<0?0:strength,secondary:secondary.filter(v=>v.id!==role.id)};
 }
 const STAGES=Object.freeze([
  Object.freeze({name:"Клетка",minimum:4,evolve:55,capacity:90,reproduce:39}),
@@ -170,10 +175,10 @@ function createOrganismWorld(seed=42,options={}){
   }
  }
  function ecologyTraits(c,dt,light,speed,k=1-Math.exp(-dt/18)){
-  const slow=1-clamp(speed/55,0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
+  const slow=1-clamp(speed/(55/Math.pow(c.m/22,.22)),0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
   const organic=c.traits[0]+c.traits[1];
   for(let i=0;i<4;i++){const v=c.niche[i],target=clamp(c.experience[i]*.88+c.genome[i+3]*.12,0,1);c.niche[i]=clamp(v+(target-v)*k,0,1)}
-  c.experience[0]=clamp(c.experience[0]+dt*(slow*.075*(.45+organic*.35)-.009),0,1);
+  c.experience[0]=clamp(c.experience[0]+dt*(slow*.055*(.45+organic*.35)-.009),0,1);
   c.experience[1]=clamp(c.experience[1]-dt*.008,0,1);
   c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
   c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
@@ -266,7 +271,7 @@ function createOrganismWorld(seed=42,options={}){
    if(c.m<4)continue;
    if(illuminationNow>.25&&c.traits[0]>.35){const gain=Math.min(Math.max(0,capacity(c)-c.m),Math.max(0,c.energy-c.m*1.65)/8,dt*scale*illuminationNow*c.traits[0]*(1.6+c.tissue[0]*1.5)*(1+.4*c.chemical[2]));c.energy-=gain*8;c.m+=gain;ledger.solarMass+=gain;ledger.growthEnergy+=gain*8;if(c.team===1)stats.solarGrowth+=gain}
    for(const f of nutrients(c,r(c)+4,foodScratch)){if(f.mass<=0)continue;const reach=r(c)+3;if(Math.abs(f.x-c.x)>=reach||Math.abs(f.y-c.y)>=reach)continue;if(dist(c,f)<reach)consume(c,f)}
-   if(c.niche[0]>.085&&movement<55){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.practice[3]=clamp(c.practice[3]+amount*.09/Math.max(1,scale),0,1);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
+   if(c.niche[0]>.085&&movement<55/Math.pow(c.m/22,.22)){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.practice[3]=clamp(c.practice[3]+amount*.09/Math.max(1,scale),0,1);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
    limitEnergy(c);evolve(c,dt);
   }
   // One broad-phase circle per living organism, including mixed stages.

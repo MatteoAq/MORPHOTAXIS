@@ -1,0 +1,115 @@
+"""Exercise the actual organism game; benchmark natural mixed-stage progression."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import argparse, json, os, re, shutil
+
+parser=argparse.ArgumentParser()
+parser.add_argument('--output',type=Path,default=Path('organism-audit'))
+parser.add_argument('--seed',type=int,default=42)
+args=parser.parse_args()
+args.output.mkdir(parents=True,exist_ok=True)
+root=Path(__file__).parent
+html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).read_text()+'</script>',(root/'organisms.html').read_text())
+(args.output/'MORPHOTAXIS_organisms.html').write_text(html,encoding='utf-8')
+frozen=html.replace('<body>','<body><script>window.requestAnimationFrame=()=>0;</script>',1)
+def intersects(a,b):
+    return min(a['x']+a['width'],b['x']+b['width'])>max(a['x'],b['x']) and min(a['y']+a['height'],b['y']+b['height'])>max(a['y'],b['y'])
+with sync_playwright() as pw:
+    chromium=os.environ.get('CHROMIUM') or shutil.which('chromium')
+    browser=pw.chromium.launch(executable_path=chromium,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+    for width,height in [(1440,900),(1280,700),(850,700),(560,700),(390,844),(320,640)]:
+        pg=browser.new_page(viewport={'width':width,'height':height},has_touch=width<=500)
+        errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
+        pg.set_content(frozen)
+        pg.click('#start')
+        assert pg.locator('#count').inner_text()=='1'
+        assert pg.locator('#feed').is_hidden()
+        assert pg.locator('#inspect').is_hidden()
+        assert pg.evaluate('world.totals().stages.every(n=>n>0)')
+        pg.keyboard.down('d')
+        assert pg.evaluate('input().target.x>core().x')
+        pg.keyboard.up('d')
+        for stage in range(1,4):
+            info=pg.evaluate("""stage=>{
+              const p=core(),count=world.organisms.length,id=p.id;
+              p.m=STAGES[stage-1].evolve;p.energy=p.m*1.6;
+              for(let i=0;i<181;i++)world.evolve(p,1/60);
+              updateHUD();cam={x:p.x,y:p.y};zoom=Math.min(2.1,view.w*.15/world.r(p));render(world.time);
+              return {same:core()===p&&p.id===id,bodies:world.organisms.length,expected:count,stage:p.stage};
+            }""",stage)
+            assert info['same'] and info['bodies']==info['expected'] and info['stage']==stage,info
+            assert pg.locator('#count').inner_text()==str(stage+1)
+            assert pg.locator('#feed').is_visible() and pg.locator('#inspect').is_visible()
+            if stage==1:
+                pg.click('#inspect');assert pg.locator('#inspect').get_attribute('aria-pressed')=='true'
+                pg.click('#inspect')
+                pg.click('#guard')
+                assert pg.evaluate('mode===3')
+                pg.evaluate('placeSignal({x:core().x,y:core().y})')
+                assert pg.evaluate('world.signals.at(-1).type===3')
+                pg.click('#clear')
+                assert pg.evaluate('world.signals.length===0')
+            if width in (1440,390):
+                pg.screenshot(path=str(args.output/f'stage-{stage+1}-{width}.png'))
+            boxes={key:pg.locator(sel).bounding_box() for key,sel in {'stats':'.stats','bottom':'.bottom','mini':'.mini','top':'.top','state':'.state','right':'.right'}.items()}
+            for name,b in boxes.items():
+                assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,stage,name,b)
+            for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
+                assert not intersects(boxes[a],boxes[b]),(width,stage,a,b,boxes)
+        pg.click('#pause')
+        assert pg.locator('#split').is_disabled()
+        pg.click('#pause')
+        pg.click('#restart')
+        assert pg.evaluate('playing&&!paused&&core().stage===0')
+        assert not errors,errors
+        print('PASS organism HUD',width,height,flush=True)
+        pg.close()
+
+    pg=browser.new_page(viewport={'width':1440,'height':900})
+    errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
+    pg.set_content(html)
+    pg.evaluate("""seed=>{
+      paused=true;playing=true;dead=false;tissueView=false;autoZoom=false;zoom=.53;acc=0;
+      world=createOrganismWorld(seed);document.getElementById('menu').hidden=true;
+      lightLayer.clear();
+      let ticks=0,rendered=0,target=null;
+      const start=world.totals(),original=advance,originalRender=render;
+      advance=function(dt){
+        const p=core();if(!p)return;
+        if(ticks%20===0){let best=-1;for(const f of world.food){const d=Math.hypot(f.x-p.x,f.y-p.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
+        ticks++;original(dt,{target});
+      };
+      render=function(t){rendered++;originalRender(t)};
+      function snapshot(){
+        const a=world.totals(),l=world.ledger,p=core();
+        return {...a,stage:p?.stage,time:world.time,player:p?.id,finite:world.organisms.every(c=>Number.isFinite(c.m)&&Number.isFinite(c.energy)&&c.m>=4&&c.energy>=0),
+          massError:a.mass-start.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
+          energyError:a.energy-start.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy};
+      }
+      window.__organismAudit={
+        growTo(seconds){paused=true;while(ticks<seconds*60&&core())advance(1/60);const p=core();if(p)cam={x:p.x,y:p.y};updateHUD();render(world.time);return snapshot()},
+        snapshot,rendered:()=>rendered
+      };
+    }""",args.seed)
+    reports=[]
+    for seconds in [30,90,240]:
+        scene=pg.evaluate('s=>window.__organismAudit.growTo(s)',seconds)
+        assert scene['finite'] and scene['player'] and scene['bodies']<=120 and max(abs(scene['massError']),abs(scene['energyError']))<1e-5,scene
+        assert scene['stages'][0]>0 and sum(scene['stages'][1:])>0,scene
+        pg.screenshot(path=str(args.output/f'overview-{seconds}.png'))
+        pg.evaluate('acc=0;paused=false')
+        result=pg.evaluate("""duration=>new Promise(resolve=>{
+          const start=performance.now(),simStart=world.time,framesStart=window.__organismAudit.rendered();let previous=null;const intervals=[];
+          function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;if(now-start<duration){requestAnimationFrame(measure);return}
+            paused=true;const wall=(now-start)/1000,frames=window.__organismAudit.rendered()-framesStart;intervals.sort((a,b)=>a-b);
+            resolve({fps:frames/wall,frames,wall,simulatedPerWallSecond:(world.time-simStart)/wall,p95FrameMs:intervals[Math.floor(intervals.length*.95)],after:window.__organismAudit.snapshot()});
+          }requestAnimationFrame(measure);
+        })""",8000)
+        row={'seed':args.seed,'requestedAge':seconds,'scene':scene,**result,'pageErrors':errors.copy()}
+        reports.append(row);(args.output/'report.json').write_text(json.dumps(reports,indent=2))
+        print(json.dumps(row),flush=True)
+        assert result['frames']>0 and result['after']['player'] and not errors,row
+        assert result['simulatedPerWallSecond']>.8,row
+        assert result['after']['finite'] and max(abs(result['after']['massError']),abs(result['after']['energyError']))<1e-5,row
+    assert reports[1]['scene']['stage']==3,reports[1]
+    pg.close();browser.close()

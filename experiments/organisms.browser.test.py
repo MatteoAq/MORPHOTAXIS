@@ -56,6 +56,27 @@ with sync_playwright() as pw:
                 assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,stage,name,b)
             for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
                 assert not intersects(boxes[a],boxes[b]),(width,stage,a,b,boxes)
+        # Unchanged readouts must not recreate text, trigger attribute writes,
+        # or replace the control hint every 100 ms. Real changes still update
+        # accessibility, the displayed energy, and button eligibility immediately.
+        hud_info=pg.evaluate("""()=>{
+          updateHUD();
+          const observer=new MutationObserver(()=>{});
+          observer.observe(document.getElementById('hud'),{attributes:true,childList:true,characterData:true,subtree:true});
+          const p=core(),energy=p.energy,controls=$('controls').firstChild;
+          try{
+            for(let i=0;i<60;i++)updateHUD();
+            const unchanged=observer.takeRecords().length;
+            p.energy=0;updateHUD();
+            const low=$('energyTrack').getAttribute('aria-valuenow')==='0'&&$('energyTrack').classList.contains('low')&&$('energy').textContent==='0'&&$('split').disabled;
+            const changed=observer.takeRecords().length;
+            p.energy=energy;updateHUD();
+            const restored=$('energy').textContent===energy.toFixed(0)&&$('energyTrack').getAttribute('aria-valuenow')===String(Math.round(Math.min(100,energy/(p.m*2.7)*100)));
+            return {unchanged,low,changed,restored,sameControls:controls===$('controls').firstChild};
+          }finally{p.energy=energy;updateHUD();observer.disconnect()}
+        }""")
+        assert hud_info['unchanged']==0 and hud_info['changed']>0,hud_info
+        assert hud_info['low'] and hud_info['restored'] and hud_info['sameControls'],hud_info
         # Cached mature bodies require no contour reconstruction on a cache hit.
         # Damage and camera/scale changes still calculate exact geometry.
         cache_info=pg.evaluate("""()=>{

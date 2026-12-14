@@ -213,6 +213,17 @@ with sync_playwright() as pw:
             assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,'network',name,b)
         for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
             assert not intersects(boxes[a],boxes[b]),(width,'network',a,b,boxes)
+        # The automatic mobile camera must keep bodies in the free playfield,
+        # not centered behind the lower HUD as the network readout grows.
+        pg.evaluate('autoZoom=true;for(let i=0;i<240;i++)updateCamera(1/60,core());render(world.time);updateHUD()')
+        if width<=560:
+            framing=pg.evaluate("""()=>{
+              const bottom=document.querySelector('.stats').getBoundingClientRect().top;
+              const bodies=world.ownMembers().map(c=>({id:c.id,x:(c.x-cam.x)*zoom+view.w/2,y:(c.y-cam.y)*zoom+view.h/2,r:world.r(c)*1.5*zoom}));
+              return {bottom,bodies,focusArea,zoom};
+            }""")
+            assert all(b['y']+b['r']<framing['bottom'] and b['y']-b['r']>=50 for b in framing['bodies']),framing
+            pg.screenshot(path=str(args.output/f'nerve-auto-camera-{width}.png'))
         pg.evaluate('networkFixture.a.m=3;pinNetwork(40)')
         assert pg.evaluate('world.coordinationStatus().counts.central===0&&core()&&world.collective.active')
         assert pg.locator('#pulse').is_hidden()

@@ -1,0 +1,40 @@
+name: Cross-runtime ecological parity
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/runtime-parity.yml'
+      - 'experiments/runtime-trace.js'
+      - 'experiments/runtime-trace.browser.py'
+      - 'experiments/strategy-policy.js'
+      - 'experiments/tissues.js'
+      - 'experiments/tissue-world.js'
+      - 'experiments/live-transition.js'
+      - 'sim.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Compare seed 43 with no rendering or wall clock
+        run: python experiments/runtime-trace.browser.py --seed 43
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-parity
+          path: runtime-audit/
+          retention-days: 7

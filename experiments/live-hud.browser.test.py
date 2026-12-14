@@ -13,6 +13,8 @@ html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).
 # Freeze real-time callbacks to avoid nondeterministic simulation between clicks;
 # actual handlers, rendering and game state remain unmodified.
 html=html.replace('<body>','<body><script>window.requestAnimationFrame=()=>0;</script>',1)
+# Expose the private overlay only in the test document. Production stays unchanged.
+html=html.replace('const api={geometry,renderTissues,organContour,','root.__energyTest=drawTissueEnergy;const api={geometry,renderTissues,organContour,',1)
 fixture=json.loads(args.fixture.read_text())
 with sync_playwright() as pw:
     executable=os.environ.get('CHROMIUM') or shutil.which('chromium')
@@ -22,6 +24,25 @@ with sync_playwright() as pw:
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
         pg.set_content(html)
         pg.click('#start')
+        if width==1440:
+            reserve_pixels=pg.evaluate("""()=>{
+              const c=document.createElement('canvas');c.width=300;c.height=200;
+              const ctx=c.getContext('2d'),parts=[{id:0,x:85,y:100,mass:60,energy:0,team:1,rx:35,ry:30,angle:.5},{id:1,x:215,y:100,mass:60,energy:0,team:2,rx:35,ry:30,angle:.5}];
+              function draw(e,z=1){
+                parts[0].energy=e;ctx.clearRect(0,0,300,200);
+                const g=new Map(parts.map(p=>[p.id,TissueRender.geometry(p)]));
+                __energyTest(ctx,g,()=>true,z);
+                const data=ctx.getImageData(0,0,300,200).data;let own=0,foreign=0,bright=0;
+                for(let i=0;i<data.length;i+=4)if(data[i+3]){if(i/4%300<150){own++;if(data[i+3]>180)bright++}else foreign++}
+                return {own,foreign,bright};
+              }
+              return {zero:draw(0),half:draw(81),full:draw(162),lowZoom:draw(162,.1)};
+            }""")
+            assert reserve_pixels['zero']['own']>0 and reserve_pixels['zero']['bright']==0,reserve_pixels
+            assert reserve_pixels['full']['bright']>reserve_pixels['half']['bright']>0,reserve_pixels
+            assert all(x['foreign']==0 for x in reserve_pixels.values()),reserve_pixels
+            assert reserve_pixels['lowZoom']['own']==0,reserve_pixels
+            print('PASS spatial energy reserve pixels',json.dumps(reserve_pixels),flush=True)
         assert pg.locator('#inspect').is_hidden()
         assert pg.locator('#energyPercent').inner_text().endswith('%')
         assert pg.locator('#value0').inner_text().endswith('%')

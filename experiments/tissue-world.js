@@ -196,6 +196,8 @@ function createTissueWorld(model,environment={}){
  const nutrientRenewal=environment.nutrientRenewal===true;
  const autonomousForaging=environment.autonomousForaging??nutrientRenewal;
  const linkRupture=environment.linkRupture??nutrientRenewal;
+ const minimumViableMass=environment.minimumViableMass??(nutrientRenewal?4:0);
+ const extinctionStats={nonviable:0,ownNonviable:0,returnedMass:0};
  const strainStats={ruptures:0,ownRuptures:0};
  const forageTargets=[],forageNext=[],directSignals=[];
  const forageStats={searches:0,foodSteering:0,lightSteering:0};
@@ -608,12 +610,28 @@ function createTissueWorld(model,environment={}){
   replenishFood(dt);
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
   resolveContacts(dt);
+  // A tissue smaller than the minimum viable cell is no longer an organism.
+  // Return its exact residual biomass as detritus rather than manufacturing
+  // a minimum-sized pellet. Keep the existing organism-resource ledger closed.
+  if(minimumViableMass>0){
+   let changed=false;
+   for(const p of patches){
+    if(p.mass<=0||p.mass>=minimumViableMass)continue;
+    const residual=p.mass;
+    food.push({x:p.x,y:p.y,type:1,mass:residual,phase:0});
+    ledger.starvation+=residual;ledger.overflow+=p.energy;
+    extinctionStats.nonviable++;if(p.team===1)extinctionStats.ownNonviable++;
+    extinctionStats.returnedMass+=residual;
+    p.mass=0;p.energy=0;p.count=0;changed=true;
+   }
+   if(changed)updateOrgans();
+  }
   differentiate(dt);if(time>=nextOrgans){nextOrgans=time+.5;updateOrgans()}
   if(time>=nextCensus){history.push({time,stage:'tissue',populations:census()});if(history.length>300)history.shift();nextCensus=time+5;}
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,linkRupture,strainStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,linkRupture,strainStats,minimumViableMass,extinctionStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

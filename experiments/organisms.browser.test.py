@@ -76,11 +76,11 @@ with sync_playwright() as pw:
         assert layer_info['reused'] and layer_info['refreshed'] and layer_info['cameraRefresh'] and layer_info['own'],layer_info
         assert layer_info['pointer']=='field',layer_info
         pg.set_viewport_size({'width':width+10,'height':height+10})
-        pg.wait_for_function('view.w===innerWidth && cv.width===waterCanvas.width && cv.height===vignetteCanvas.height')
+        pg.wait_for_function('view.w===innerWidth && view.h===innerHeight && cv.width===waterCanvas.width && cv.height===vignetteCanvas.height', polling=50, timeout=10000)
         pg.evaluate('render(world.time);updateHUD()')
         assert pg.evaluate('waterCanvas.width===cv.width && vignetteCanvas.height===cv.height && lastBackground.world===world')
         pg.set_viewport_size({'width':width,'height':height})
-        pg.wait_for_function('view.w===innerWidth && view.h===innerHeight')
+        pg.wait_for_function('view.w===innerWidth && view.h===innerHeight', polling=50, timeout=10000)
         pg.click('#pause')
         assert pg.locator('#split').is_disabled()
         pg.click('#pause')

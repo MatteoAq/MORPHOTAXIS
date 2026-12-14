@@ -35,7 +35,7 @@ function reset(){lightLayer.clear();$("menuTitle").textContent="MORPHOTAXIS";$("
 $("start").onclick=reset;$("restart").onclick=reset;
 function toggle(){if(!playing||dead)return;paused=!paused;$("pause").textContent=paused?"▶":"Ⅱ";updateHUD()}
 $("pause").onclick=toggle;
-function toggleInspection(){if(!playing||dead||!regional())return;tissueView=!tissueView;updateHUD()}
+function toggleInspection(){if(!playing||dead||world.collective.active||!regional())return;tissueView=!tissueView;updateHUD()}
 $("inspect").onclick=toggleInspection;
 function enterColony(){if(!playing||paused||dead||!world.enterCollective())return;pointer.down=false;tissueView=false;keys.clear();autoZoom=true;toast("Колония · направляйте потомков химическими сигналами",3400);updateHUD()}
 $("collective").onclick=enterColony;

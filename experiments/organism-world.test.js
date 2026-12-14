@@ -190,4 +190,25 @@ for(const seed of [42,43,69]){
  assert.ok(w.stats.autoBirths>0);assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
  console.log('PASS natural cell-to-supercolony gameplay',JSON.stringify({seed,enteredAt,establishedAt:w.collective.establishedAt,status,stats:w.stats}));
 }
+// Actual neighboring bodies learn to communicate. A mature nerve centre
+// requires electrical activity; isolated territories do not receive pulses.
+{
+ const w=createOrganismWorld(19,{empty:true,renew:false}),a=w.spawn(1000,900,1,160,[.1,.1,.1],400,2),b=w.spawn(1110,900,1,80,[.1,.1,.1],50,1),c=w.spawn(890,900,1,80,[.1,.1,.1],50,1),d=w.spawn(2200,900,1,80,[.1,.1,.1],100,1);
+ assert.equal(w.canPulse(),false);assert.equal(w.pulse(a.x,a.y),false);assert.ok(w.enterCollective());assert.ok(w.canPulse());assert.equal(w.pulse(2400,1600),false);
+ const initial=w.totals(),positions=[[a,1000],[b,1110],[c,890],[d,2200]];
+ function advancePinned(steps){for(let i=0;i<steps;i++){for(const [p,x] of positions){p.x=x;p.y=900;p.vx=p.vy=0}w.step(1/60,{})}}
+ advancePinned(480);
+ let n=w.coordinationStatus();assert.equal(n.counts.distributed,3);assert.equal(n.counts.decentralized,1);assert.ok(n.shared>0&&n.transfers>0);
+ assert.ok(w.pulse(a.x,a.y));assert.equal(w.pulse(a.x,a.y),false);
+ advancePinned(210);assert.ok(w.pulse(a.x,a.y));advancePinned(40);
+ n=w.coordinationStatus();assert.equal(n.counts.central,3);assert.equal(n.groups.find(g=>g.mode==='central').hub,a.id);
+ assert.ok(w.coordination.waves.at(-1).received.includes(b.id));assert.ok(b.pulseUntil>w.time);assert.ok(d.pulseUntil<=w.time);
+ assert.ok(n.spent>0);balance(w,initial);
+ // Isolated members retain autonomy when the centre disappears.
+ a.m=3;advancePinned(40);n=w.coordinationStatus();
+ assert.equal(n.counts.central,0);assert.ok(w.player()&&w.player()!==a);
+ assert.equal(Object.values(n.counts).reduce((x,y)=>x+y,0),w.ownMembers().length);
+ assert.ok(w.ownMembers().every(p=>p.relay.length===3&&p.networkExperience>=0&&p.networkExperience<=1));
+ console.log('PASS local collective communication, energy sharing, paid pulse propagation and hub loss',JSON.stringify(n));
+}
 console.log('PASS individual evolution, independent reproduction, inherited functions, resource accounting and mixed-stage ecology');

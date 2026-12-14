@@ -184,14 +184,14 @@ function createOrganMechanics(patches,edges,organs,enabled=true){
 }
 function createTissueWorld(model,environment={}){
  const W=environment.W||2600,H=environment.H||1800;
- const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[0,0,0,0,0,0,0]).slice(),host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
+ const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[...p.traits,0,0,0,0]).slice(),intake:(p.intake||[0,0,0]).slice(),adapt:(p.adapt||[0,0,0,0]).slice(),roles:(p.roles||[0,0,0]).slice(),resting:0,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
  const food=(environment.food||[]).map(p=>({...p}));
  const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0,predationWaste:0,predationEnergy:0};
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
  const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
- const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0};
+ const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0,resting:0,ownResting:0};
  const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0,contactRebuilds:0,contactReuse:0,contactCandidates:0};
  let contactCache=null;const contactShapes=[];
  const MAX_PATCHES=600;
@@ -254,7 +254,7 @@ function createTissueWorld(model,environment={}){
   }
   if(!best)return false;
   const energy=p.energy*fraction,count=p.count*fraction,ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2);
-  const child={...p,id:patches.length,parent:p.id,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0};
+  const child={...p,id:patches.length,parent:p.id,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
   for(const key of ['traits','tissue','chemical','relay','genome','niche','experience','adapt','roles','founders'])if(Array.isArray(p[key]))child[key]=p[key].slice();
   if(p.intake){child.intake=p.intake.map(v=>v*fraction);p.intake=p.intake.map(v=>v*(1-fraction))}
   p.mass=parentMass;p.energy-=energy;p.count-=count;p.initialMass=parentMass;p.initialRx=rp*Math.sqrt(ratio);p.initialRy=rp/Math.sqrt(ratio);p.rx=p.initialRx;p.ry=p.initialRy;p.growth=0;
@@ -300,10 +300,12 @@ function createTissueWorld(model,environment={}){
   }
  }
  function adaptEcology(p,dt){
-  const slow=1-clamp(Math.hypot(p.vx,p.vy)/55,0,1),organic=p.traits[0]+p.traits[1],k=1-Math.exp(-dt/18);
-  for(let i=0;i<3;i++)p.niche[i]=clamp(p.niche[i]+(clamp(p.experience[i]*.88+p.genome[i+3]*.12,0,1)-p.niche[i])*k,0,1);
+  const slow=1-clamp(Math.hypot(p.vx,p.vy)/55,0,1),hungry=1-clamp(p.energy/(p.mass*1.6),0,1),organic=p.traits[0]+p.traits[1],k=1-Math.exp(-dt/18);
+  for(let i=0;i<4;i++)p.niche[i]=clamp(p.niche[i]+(clamp(p.experience[i]*.88+p.genome[i+3]*.12,0,1)-p.niche[i])*k,0,1);
   p.experience[0]=clamp(p.experience[0]+dt*(slow*.018*(.45+organic*.35)-.006),0,1);
   p.experience[1]=clamp(p.experience[1]-dt*.008,0,1);p.experience[2]=clamp(p.experience[2]-dt*.012,0,1);
+  p.experience[3]=clamp(p.experience[3]+dt*(slow*hungry*.11-.008),0,1);
+  if(p.light>.4&&p.traits[0]>.24)p.traits[0]=clamp(p.traits[0]+dt*.006*p.light*(1-p.traits[0]),0,1);
  }
  function pursuitFieldsFine(){
   const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map();
@@ -428,12 +430,16 @@ function createTissueWorld(model,environment={}){
    if(p.mass<=0)continue;
    const previousMass=p.mass;p.damage=Math.max(0,p.damage-dt*3);p.host=null;p.partner=null;p.partnerFlow=0;p.filterPulse=Math.max(0,p.filterPulse-dt*2);
    p.light=organMetabolism.light(p);const phot=p.traits[0],feed=p.chemical[0],guard=p.chemical[1],grow=p.chemical[2];
+   // Quiescence is a learned, reversible response, never a selected class.
+   const slow=1-clamp(Math.hypot(p.vx,p.vy)/55,0,1),hungry=1-clamp(p.energy/(p.mass*1.6),0,1);
+   p.resting=slow*hungry*p.niche[3];
+   const resting=dt*p.resting*p.count;ecologyStats.resting+=resting;if(p.team===1)ecologyStats.ownResting+=resting;
    // Tissue motion follows regional signals; no microscopic steering or pairwise AI.
-   const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
+   const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.55*p.resting)*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
    p.vx+=(ax/norm*speed-p.vx)*smooth;p.vy+=(ay/norm*speed-p.vy)*smooth;p.x+=p.vx*dt;p.y+=p.vy*dt;
    // Production scales with represented biomass, and cost with actual mass and cell equivalents.
    const production=dt*p.count*p.light*phot*(7.2+2*p.tissue[0]);p.energy+=production;ledger.solar+=production;
-   const cost=dt*(.43*p.count+.009*p.mass+.011*p.count*Math.hypot(p.vx,p.vy)+p.count*(.28*feed+.48*guard+.12*grow));
+   const cost=dt*((.43*p.count+.009*p.mass)*(1-.75*p.resting)+.011*p.count*Math.hypot(p.vx,p.vy)+p.count*(.28*feed+.48*guard+.12*grow));
    const paid=Math.min(p.energy,cost);p.energy-=paid;ledger.metabolism+=paid;
    if(paid<cost){const loss=Math.min(p.mass,(cost-paid)*.5);p.mass-=loss;ledger.starvation+=loss}
    if(p.mass<=0){p.mass=0;p.count=0;ledger.overflow+=p.energy;p.energy=0;continue}

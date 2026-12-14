@@ -1,0 +1,37 @@
+name: Paired live contact support performance
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/contact-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Compare exact natural checkpoints before and after contact reuse
+        run: |
+          set -o pipefail
+          mkdir -p contact-audit
+          git show 36f4b691b3357aeda0ca6f8846521ad0408b00ae:experiments/tissue-world.js > /tmp/contact-baseline.js
+          python experiments/live-playthrough.browser.py --baseline-world /tmp/contact-baseline.js --seed 43 --ages 480 --seconds 8 --output contact-audit | tee contact-audit/compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-contact-comparison
+          path: contact-audit/
+          if-no-files-found: warn
+          retention-days: 7

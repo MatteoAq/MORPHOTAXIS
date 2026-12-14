@@ -241,6 +241,7 @@ function createTissueWorld(model,environment={}){
   }
   return [...populations.values()].map(q=>({...q,mean:q.mean.map(v=>v/q.mass),founders:q.founders.size})).sort((a,b)=>a.team-b.team);
  }
+ const fusionStats={fusions:0,ownFusions:0};
  const growthStats={births:0,ownBirths:0,blocked:0,recycled:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0,resting:0,ownResting:0};
  const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0,contactRebuilds:0,contactReuse:0,contactCandidates:0};
@@ -339,6 +340,59 @@ function createTissueWorld(model,environment={}){
   }
   for(const e of edges)if(e.a===p.id||e.b===p.id){const a=patches[e.a],b=patches[e.b];e.rest=Math.max(1,distance(a,b)/(radius(a)+radius(b))*2)}
   edges.push({a:p.id,b:child.id,rest:length,flow:0,count:1,conductance:1+3*p.tissue[1]});growthStats.births++;if(p.team===1)growthStats.ownBirths++;return true;
+ }
+ // Retain the cellular fusion action after the one-way scale transition.
+ // Both endpoints must be viable, nearby, compatible and have room in the
+ // resulting local network. No growth or energy is granted by fusion.
+ function fusionNeighbors(a,b){
+  const neighbors=new Set();
+  for(const e of edges){
+   if(e.a===a.id||e.a===b.id){if(e.b!==a.id&&e.b!==b.id&&patches[e.b].mass>0)neighbors.add(e.b)}
+   if(e.b===a.id||e.b===b.id){if(e.a!==a.id&&e.a!==b.id&&patches[e.a].mass>0)neighbors.add(e.a)}
+  }
+  return neighbors;
+ }
+ function canFuse(a,b){
+  return !!a&&!!b&&a!==b&&patches[a.id]===a&&patches[b.id]===b&&a.team===b.team&&a.mass>=4&&b.mass>=4&&
+   (a.fuseAfter||0)<=time&&(b.fuseAfter||0)<=time&&a.mass+b.mass<=180&&
+   distance(a,b)<=4.1*(Math.sqrt(a.mass)+Math.sqrt(b.mass))+7&&fusionNeighbors(a,b).size<=3;
+ }
+ function fuse(a,b){
+  if(!canFuse(a,b))return false;
+  // Finish pending conservative transport before changing endpoint identity.
+  organTransport.rebuild();if(organMechanics)organMechanics.rebuild();
+  const am=a.mass,bm=b.mass,m=am+bm,wa=am/m,wb=bm/m;
+  const ratio=clamp(wa*a.rx/Math.max(1,a.ry)+wb*b.rx/Math.max(1,b.ry),1,4.2),r=4.1*Math.sqrt(m);
+  const ax=wa*Math.cos(2*(a.angle||0))+wb*Math.cos(2*(b.angle||0)),ay=wa*Math.sin(2*(a.angle||0))+wb*Math.sin(2*(b.angle||0));
+  for(const key of ['x','y','vx','vy'])a[key]=a[key]*wa+b[key]*wb;
+  for(const key of ['traits','tissue','chemical','relay','genome','niche','experience','adapt','roles'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
+  a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.members=[...new Set([...a.members,...b.members])];a.founders=[...new Set([...a.founders,...b.founders])];
+  a.generation=Math.max(a.generation,b.generation);a.damage=Math.max(a.damage,b.damage);
+  a.mass=m;a.energy+=b.energy;a.count+=b.count;a.initialMass=m;a.initialRx=a.rx=r*Math.sqrt(ratio);a.initialRy=a.ry=r/Math.sqrt(ratio);
+  a.angle=ratio<=1+1e-12||Math.hypot(ax,ay)<1e-12?0:.5*Math.atan2(ay,ax);
+  a.role=a.tissue.indexOf(Math.max(...a.tissue));a.growth=0;a.fuseAfter=time+5;a.filterClock=0;a.filterPulse=0;
+  a.resting=0;confine(contactGeometry(a));a.light=illumination(a);
+  // Preserve all external contacts, merging parallel bonds once. Never leave
+  // a self-link or a reference to the retired slot in the transport graph.
+  const incident=new Map(),keep=[];
+  for(const e of edges){
+   if(e.a!==a.id&&e.b!==a.id&&e.a!==b.id&&e.b!==b.id){keep.push(e);continue}
+   const id=e.a===a.id||e.a===b.id?e.b:e.a;
+   if(id===a.id||id===b.id||patches[id].mass<=0)continue;
+   const q=incident.get(id);
+   if(q){q.count+=e.count;q.conductance+=e.conductance}
+   else incident.set(id,{a:a.id,b:id,count:e.count,conductance:e.conductance,flow:0,stress:0,strain:0});
+  }
+  for(const [id,e] of incident){e.rest=Math.max(1,distance(a,patches[id])*2/(radius(a)+radius(patches[id])));keep.push(e)}
+  edges.splice(0,edges.length,...keep);
+  b.mass=b.energy=b.count=0;
+  for(const p of patches){
+   if(p===a||p===b||p.host===a.id||p.host===b.id)p.host=null;
+   if(p===a||p===b||p.partner===a.id||p.partner===b.id){p.partner=null;p.partnerFlow=0}
+  }
+  for(const id of [a.id,b.id]){forageTargets[id]=null;forageNext[id]=0;directSignals[id]=[0,0];contactShapes[id]=null;organPhysiology.resetSlot(id)}
+  contactCache=null;slotRevision++;updateOrgans();fusionStats.fusions++;if(a.team===1)fusionStats.ownFusions++;
+  return true;
  }
  function growNetwork(){
   const original=patches.slice(),free=[];
@@ -643,7 +697,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,linkRupture,strainStats,minimumViableMass,extinctionStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,linkRupture,strainStats,minimumViableMass,extinctionStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,fusionStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,canFuse,fuse,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

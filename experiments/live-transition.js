@@ -11,7 +11,7 @@ function connectedGrowth(world){
 }
 function importLivingWorld(source){
  const model=deps.buildTissues(source.cells,source.links),byId=new Map(source.cells.map(c=>[c.id,c]));
- const world=deps.createTissueWorld(model,source);
+ const world=deps.createTissueWorld(model,{...source,time:source.time,nutrientRenewal:true,nutrientRandomState:source.nutrientRandomState});
  const weighted=(members,key,n)=>Array.from({length:n},(_,i)=>members.reduce((s,c)=>s+c.m*(c[key]?.[i]||0),0)/members.reduce((s,c)=>s+c.m,0));
  for(const p of world.patches){const members=p.members.map(id=>byId.get(id));
   for(const [key,n] of [['genome',7],['niche',4],['experience',4],['adapt',4],['roles',3],['chemical',3],['relay',2]])p[key]=weighted(members,key,n);

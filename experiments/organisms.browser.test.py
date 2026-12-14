@@ -116,6 +116,15 @@ with sync_playwright() as pw:
         snapshot,rendered:()=>rendered
       };
     }""",args.seed)
+    def measure():
+        return pg.evaluate("""duration=>new Promise(resolve=>{
+          const start=performance.now(),simStart=world.time,framesStart=window.__organismAudit.rendered();let previous=null;const intervals=[];
+          function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;if(now-start<duration){requestAnimationFrame(measure);return}
+            paused=true;const wall=(now-start)/1000,frames=window.__organismAudit.rendered()-framesStart;intervals.sort((a,b)=>a-b);
+            resolve({fps:frames/wall,frames,wall,simulatedPerWallSecond:(world.time-simStart)/wall,p95FrameMs:intervals[Math.floor(intervals.length*.95)],after:window.__organismAudit.snapshot()});
+          }requestAnimationFrame(measure);
+        })""",8000)
+
     reports=[]
     for seconds in [30,90,240,600]:
         scene=pg.evaluate('s=>window.__organismAudit.growTo(s)',seconds)
@@ -123,13 +132,7 @@ with sync_playwright() as pw:
         assert scene['stages'][0]>0 and sum(scene['stages'][1:])>0,scene
         pg.screenshot(path=str(args.output/f'overview-{seconds}.png'))
         pg.evaluate('acc=0;paused=false')
-        result=pg.evaluate("""duration=>new Promise(resolve=>{
-          const start=performance.now(),simStart=world.time,framesStart=window.__organismAudit.rendered();let previous=null;const intervals=[];
-          function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;if(now-start<duration){requestAnimationFrame(measure);return}
-            paused=true;const wall=(now-start)/1000,frames=window.__organismAudit.rendered()-framesStart;intervals.sort((a,b)=>a-b);
-            resolve({fps:frames/wall,frames,wall,simulatedPerWallSecond:(world.time-simStart)/wall,p95FrameMs:intervals[Math.floor(intervals.length*.95)],after:window.__organismAudit.snapshot()});
-          }requestAnimationFrame(measure);
-        })""",8000)
+        result=measure()
         row={'seed':args.seed,'requestedAge':seconds,'scene':scene,**result,'pageErrors':errors.copy()}
         reports.append(row);(args.output/'report.json').write_text(json.dumps(reports,indent=2))
         print(json.dumps(row),flush=True)
@@ -139,6 +142,23 @@ with sync_playwright() as pw:
     assert reports[2]['scene']['stage']==3,reports[2]
     assert reports[3]['scene']['stage']==3,reports[3]
     assert all(n>0 for n in reports[3]['after']['stages']),reports[3]
+    # Also exercise the actual player camera after the wide-zoom stress test.
+    # This is a separate measurement, not a replacement for the four overview samples.
+    pg.evaluate('autoZoom=true;acc=0;paused=false')
+    pg.wait_for_timeout(2000)
+    pg.evaluate('paused=true')
+    normal_scene=pg.evaluate('window.__organismAudit.snapshot()')
+    camera=pg.evaluate('({zoom,autoZoom,dpr:view.dpr,width:view.w,height:view.h})')
+    pg.screenshot(path=str(args.output/'normal-camera-mature.png'))
+    pg.evaluate('acc=0;paused=false')
+    normal_result=measure()
+    normal_row={'seed':args.seed,'mode':'auto-camera','camera':camera,'scene':normal_scene,**normal_result,'pageErrors':errors.copy()}
+    (args.output/'normal-camera-report.json').write_text(json.dumps(normal_row,indent=2))
+    print(json.dumps(normal_row),flush=True)
+    assert camera['autoZoom'] and normal_result['frames']>0 and normal_result['after']['player'] and not errors,normal_row
+    assert normal_result['simulatedPerWallSecond']>.8,normal_row
+    assert normal_result['after']['finite'] and max(abs(normal_result['after']['massError']),abs(normal_result['after']['energyError']))<1e-5,normal_row
+    assert normal_result['after']['stage']==3 and all(n>0 for n in normal_result['after']['stages']),normal_row
     # Evolution is governed by available resources, not a wall-clock deadline.
     # Keep performance measurements on real gameplay, without spawning fixtures.
     print('PASS ten-minute browser evolution and mixed-stage coexistence',flush=True)

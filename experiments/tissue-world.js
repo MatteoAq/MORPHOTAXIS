@@ -256,6 +256,18 @@ function createTissueWorld(model,environment={}){
   const energy=p.energy*fraction,count=p.count*fraction,ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2);
   const child={...p,id:patches.length,parent:p.id,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
   for(const key of ['traits','tissue','chemical','relay','genome','niche','experience','adapt','roles','founders'])if(Array.isArray(p[key]))child[key]=p[key].slice();
+  // Preserve the cellular inheritance rule at tissue births. Mutation is
+  // reproducible for a lineage and does not depend on rendering or frame rate.
+  const expressed=[...p.traits,...p.niche];
+  child.genome=p.genome.map((v,i)=>{
+   let h=Math.imul(child.id+1,0x9e3779b1)^Math.imul(child.generation+1,0x85ebca6b)^Math.imul(i+1,0xc2b2ae35);
+   h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);h=(h^(h>>>16))>>>0;
+   return clamp(v*.6+expressed[i]*.4+(h/4294967296-.5)*.045,0,1);
+  });
+  child.traits=p.traits.map((v,i)=>v*.8+child.genome[i]*.2);
+  child.niche=p.niche.map((v,i)=>v*.8+child.genome[i+3]*.2);
+  child.experience=p.experience.map(v=>v*.8);
+  child.adapt=p.adapt.map(v=>v*.65);
   if(p.intake){child.intake=p.intake.map(v=>v*fraction);p.intake=p.intake.map(v=>v*(1-fraction))}
   p.mass=parentMass;p.energy-=energy;p.count-=count;p.initialMass=parentMass;p.initialRx=rp*Math.sqrt(ratio);p.initialRy=rp/Math.sqrt(ratio);p.rx=p.initialRx;p.ry=p.initialRy;p.growth=0;
   child.rx=child.initialRx;child.ry=child.initialRy;patches.push(child);

@@ -518,15 +518,19 @@ function createTissueWorld(model,environment={}){
      const dx=B.x-A.x,dy=B.y-A.y;if(A.mass<=0||B.mass<=0||Math.abs(dx)>=(a.hx+b.hx)*1.10||Math.abs(dy)>=(a.hy+b.hy)*1.10)return 0;
      const d=Math.hypot(dx,dy),factor=linked.has(Math.min(A.id,B.id)*MAX_PATCHES+Math.max(A.id,B.id))?.68:1.04;
      let nx=d>1e-8?dx/d:Math.cos(A.id*2.39996+B.id),ny=d>1e-8?dy/d:Math.sin(A.id*2.39996+B.id);
-     let depth=(support(a,nx,ny)+support(b,nx,ny))*factor-d;
+     const radial=support(a,nx,ny)+support(b,nx,ny);let depth=radial*factor-d;
+     // Both feeding and collision use the same fixed contact geometry during
+     // this pair evaluation. Reuse the identical support sums, preserving
+     // axis order and all comparisons even when feeding changes mass.
+     let s0,s1,s2,s3;
      // Feeding uses a narrow contact shell, independently of collision correction.
-     if(pass===0&&A.team!==B.team){let touching=(support(a,nx,ny)+support(b,nx,ny))*1.10>=d;
-      if(touching)for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){if(Math.abs(dx*x+dy*y)>(support(a,x,y)+support(b,x,y))*1.10){touching=false;break}}
+     if(pass===0&&A.team!==B.team){let touching=radial*1.10>=d;
+      if(touching)for(let i=0;i<4;i++){const x=i===0?a.co:i===1?-a.si:i===2?b.co:-b.si,y=i===0?a.si:i===1?a.co:i===2?b.si:b.co;const sum=support(a,x,y)+support(b,x,y);if(i===0)s0=sum;else if(i===1)s1=sum;else if(i===2)s2=sum;else s3=sum;if(Math.abs(dx*x+dy*y)>sum*1.10){touching=false;break}}
       if(touching){if(canHunt(A,B))bite(A,B,dt);else if(canHunt(B,A))bite(B,A,dt);else ecologicalContact(A,B,dt)}
      }
      if(depth<=.15||A.mass<=0||B.mass<=0)return 0;
      // Principal directions reduce false contact between elongated tissues.
-     for(const [x,y] of [[a.co,a.si],[-a.si,a.co],[b.co,b.si],[-b.si,b.co]]){const projection=dx*x+dy*y,overlap=(support(a,x,y)+support(b,x,y))*factor-Math.abs(projection);if(overlap<depth){depth=overlap;nx=projection<0?-x:x;ny=projection<0?-y:y}if(depth<=.15)break}
+     for(let i=0;i<4;i++){const x=i===0?a.co:i===1?-a.si:i===2?b.co:-b.si,y=i===0?a.si:i===1?a.co:i===2?b.si:b.co;const projection=dx*x+dy*y,sum=(i===0?s0:i===1?s1:i===2?s2:s3)??(support(a,x,y)+support(b,x,y)),overlap=sum*factor-Math.abs(projection);if(overlap<depth){depth=overlap;nx=projection<0?-x:x;ny=projection<0?-y:y}if(depth<=.15)break}
      if(depth<=.15)return 0;
      const wa=B.mass/(A.mass+B.mass),wb=1-wa,correction=Math.min(24,(depth-.15)*.82);
      A.x-=nx*correction*wa;A.y-=ny*correction*wa;B.x+=nx*correction*wb;B.y+=ny*correction*wb;

@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createOrganismWorld,STAGES}=require('./organism-world.js');
+const {createColonyPilot}=require('./colony-replay.js');
 const EPS=1e-7;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
 function balance(w,start){
@@ -95,6 +96,11 @@ for(const seed of [42,43,69]){
  const a=setup(),b=setup(),start=a.totals();
  for(let i=0;i<180;i++){a.step(1/60,{target:{x:2400,y:800}});b.step(1/60,{manualIdle:true})}
  assert.deepEqual(a.organisms,b.organisms);balance(a,start);
+ assert.ok(a.mark(800,800,0));const marker=a.signals.at(-1);assert.ok(marker.persistent);
+ for(let i=0;i<1200;i++)a.step(1/60,{});
+ assert.ok(a.signals.includes(marker)&&marker.life===18);
+ assert.ok(a.mark(805,805,0));assert.equal(a.signals.at(-1),marker);
+ assert.equal(marker.x,805);
  const founder=a.player();founder.m=3;a.step(1/60);assert.ok(a.player());assert.notEqual(a.player(),founder);assert.ok(a.collective.active);
  assert.equal(a.mark(800,800,4),true);
  for(const c of a.ownMembers())c.m=3;a.step(1/60);assert.equal(a.player(),null);assert.equal(a.colonyStatus().count,0);
@@ -120,17 +126,11 @@ for(const seed of [42,43,69]){
  assert.equal(w.colonyStatus().ready,false);
 }
 {
- const seed=42,w=createOrganismWorld(seed),start=w.totals(),p=w.player();let target=null,lastMark=-20,enteredAt=null;
- for(let i=0;i<60*300&&w.player()&&!w.collective.supercolony;i++){
-  if(!w.collective.active){
-   if(i%20===0){let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
-   if(p.stage>=1&&w.canSplit(p)&&w.split(p)){assert.ok(w.enterCollective());enteredAt=w.time}
-  }
-  if(w.collective.active&&w.time-lastMark>12){lastMark=w.time;for(const c of w.ownMembers().slice(0,3))w.mark(c.x,c.y,4)}
-  w.step(1/60,w.collective.active?{}:{target});
- }
+ const seed=42,w=createOrganismWorld(seed),start=w.totals(),pilot=createColonyPilot(w);
+ for(let i=0;i<60*720&&pilot.step();i++){}
+ const enteredAt=pilot.enteredAt;
  const status=w.colonyStatus();
- assert.ok(enteredAt!==null&&w.collective.supercolony&&status.count>=w.COLONY_RULES.minMembers&&status.ready,status);
+ assert.ok(enteredAt!==null&&w.collective.supercolony&&status.count>=w.COLONY_RULES.minMembers&&status.ready,JSON.stringify({enteredAt,time:w.time,status}));
  assert.ok(w.stats.autoBirths>0);assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
  console.log('PASS natural cell-to-supercolony gameplay',JSON.stringify({seed,enteredAt,establishedAt:w.collective.establishedAt,status,stats:w.stats}));
 }

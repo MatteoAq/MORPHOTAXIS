@@ -141,6 +141,38 @@ with sync_playwright() as pw:
         assert pg.evaluate('waterCanvas.width===cv.width && vignetteCanvas.height===cv.height && lastBackground.world===world')
         pg.set_viewport_size({'width':width,'height':height})
         pg.wait_for_function('view.w===innerWidth && view.h===innerHeight', polling=50, timeout=10000)
+        # Reach the collective mode via the actual reproduction button.
+        pg.evaluate('core().m=740;core().energy=1300;core().cd=0;updateHUD()')
+        assert pg.locator('#split').is_enabled()
+        pg.click('#split')
+        assert pg.locator('#collective').is_visible()
+        assert pg.evaluate('world.ownMembers().length===2')
+        pg.click('#collective')
+        assert pg.locator('#state').inner_text()=='Колония'
+        assert pg.locator('#count').inner_text()=='2'
+        assert pg.locator('#scaleLabel').inner_text()=='Популяция'
+        assert pg.locator('#split').is_hidden() and pg.locator('#fusion').is_hidden()
+        assert pg.locator('#inspect').is_hidden() and pg.locator('#collective').is_hidden()
+        assert pg.locator('#colonyGoal').is_visible()
+        pg.keyboard.down('d')
+        assert pg.evaluate('Object.keys(input()).length===0')
+        pg.keyboard.up('d')
+        pg.keyboard.press('t')
+        assert pg.evaluate('!tissueView')
+        pg.click('#grow')
+        pg.mouse.click(width/2,height/2)
+        assert pg.evaluate('world.signals.at(-1)?.type===4')
+        pg.evaluate('cam={x:core().x,y:core().y};zoom=.53;render(world.time);updateHUD()')
+        if width in (1440,390,320):
+            pg.screenshot(path=str(args.output/f'colony-{width}.png'))
+        boxes={key:pg.locator(sel).bounding_box() for key,sel in {'stats':'.stats','bottom':'.bottom','mini':'.mini','top':'.top','state':'.state','right':'.right'}.items()}
+        for name,b in boxes.items():
+            assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,'colony',name,b)
+        for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
+            assert not intersects(boxes[a],boxes[b]),(width,'colony',a,b,boxes)
+        pg.evaluate('window.lostFounder=core();core().m=3;advance(1/60,{});updateHUD()')
+        assert pg.evaluate('world.collective.active&&core()&&core()!==window.lostFounder&&playing&&!dead')
+        assert pg.locator('#count').inner_text()=='1'
         pg.click('#pause')
         assert pg.locator('#split').is_disabled()
         pg.click('#pause')
@@ -226,4 +258,39 @@ with sync_playwright() as pw:
     # Evolution is governed by available resources, not a wall-clock deadline.
     # Keep performance measurements on real gameplay, without spawning fixtures.
     print('PASS ten-minute browser evolution and mixed-stage coexistence',flush=True)
+    pg.close()
+    # Natural cell-to-supercolony playthrough using real game controls and
+    # the same world-step path as interactive gameplay; no stage/mass fixtures.
+    pg=browser.new_page(viewport={'width':1440,'height':900})
+    errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
+    pg.set_content(frozen)
+    pg.click('#start')
+    outcome=pg.evaluate("""()=>{
+      world=createOrganismWorld(42);playing=true;paused=false;dead=false;tissueView=false;
+      lightLayer.clear();select(0);const p=core(),initial=world.totals();
+      let target=null,lastMark=-20,enteredAt=null;
+      for(let i=0;i<60*300&&core()&&!world.collective.supercolony;i++){
+        if(!world.collective.active){
+          if(i%20===0){let best=-1;for(const f of world.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
+          if(p.stage>=1&&world.canSplit(p)){divide();if(world.canEnterCollective()){enterColony();enteredAt=world.time}}
+        }
+        if(world.collective.active&&world.time-lastMark>12){lastMark=world.time;select(4);for(const c of world.ownMembers().slice(0,3))placeSignal(c)}
+        advance(1/60,world.collective.active?{}:{target});
+      }
+      const status=world.colonyStatus(),totals=world.totals(),l=world.ledger,own=world.ownMembers();
+      if(own.length){cam={x:own.reduce((v,c)=>v+c.x,0)/own.length,y:own.reduce((v,c)=>v+c.y,0)/own.length};zoom=.53}
+      render(world.time);updateHUD();
+      return {enteredAt,establishedAt:world.collective.establishedAt,status,totals,stats:world.stats,
+         massError:totals.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
+         energyError:totals.energy-initial.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy};
+    }""")
+    print('NATURAL_SUPERCOLONY '+json.dumps(outcome),flush=True)
+    (args.output/'supercolony-report.json').write_text(json.dumps(outcome,indent=2))
+    pg.screenshot(path=str(args.output/'supercolony.png'))
+    assert outcome['status']['supercolony'] and outcome['status']['ready'] and outcome['status']['count']>=6,outcome
+    assert outcome['enteredAt'] is not None and outcome['establishedAt'] is not None and outcome['stats']['autoBirths']>0,outcome
+    assert max(abs(outcome['massError']),abs(outcome['energyError']))<1e-5 and not errors,outcome
+    assert pg.locator('#state').inner_text()=='Сверхколония'
+    assert pg.locator('#count').inner_text()==str(outcome['status']['count'])
+    print('PASS natural cell-to-supercolony browser gameplay',flush=True)
     pg.close();browser.close()

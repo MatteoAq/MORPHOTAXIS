@@ -1,7 +1,7 @@
 """Exercise the actual organism game; benchmark natural mixed-stage progression."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import argparse, json, os, re, shutil
+import argparse, json, os, re, shutil, platform
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--output',type=Path,default=Path('organism-audit'))
@@ -17,6 +17,23 @@ def intersects(a,b):
 with sync_playwright() as pw:
     chromium=os.environ.get('CHROMIUM') or shutil.which('chromium')
     browser=pw.chromium.launch(executable_path=chromium,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+    # Headless runners can switch between different CPU/GPU configurations.
+    # Record the actual Chromium rendering backend, rather than treating
+    # every FPS sample from a different host as a paired comparison.
+    session=browser.new_browser_cdp_session()
+    try:
+        gpu=session.send('SystemInfo.getInfo').get('gpu',{})
+    finally:
+        session.detach()
+    quota=Path('/sys/fs/cgroup/cpu.max')
+    environment={'browser':browser.version,'platform':platform.platform(),
+                 'logicalCPUs':os.cpu_count(),
+                 'availableCPUs':len(os.sched_getaffinity(0)) if hasattr(os,'sched_getaffinity') else os.cpu_count(),
+                 'cpuQuota':quota.read_text().strip() if quota.is_file() else None,
+                 'graphicsFeatures':gpu.get('featureStatus',{}),
+                 'graphicsDevices':[{k:d.get(k) for k in ('vendorId','deviceId','vendorString','deviceString','driverVendor','driverVersion')} for d in gpu.get('devices',[])]}
+    (args.output/'environment.json').write_text(json.dumps(environment,indent=2))
+    print('BENCHMARK_ENVIRONMENT '+json.dumps(environment),flush=True)
     for width,height in [(1440,900),(1280,700),(850,700),(560,700),(390,844),(320,640)]:
         pg=browser.new_page(viewport={'width':width,'height':height},has_touch=width<=500)
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
@@ -164,7 +181,7 @@ with sync_playwright() as pw:
           const start=performance.now(),simStart=world.time,framesStart=window.__organismAudit.rendered();let previous=null;const intervals=[];
           function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;if(now-start<duration){requestAnimationFrame(measure);return}
             paused=true;const wall=(now-start)/1000,frames=window.__organismAudit.rendered()-framesStart;intervals.sort((a,b)=>a-b);
-            resolve({fps:frames/wall,frames,wall,simulatedPerWallSecond:(world.time-simStart)/wall,p95FrameMs:intervals[Math.floor(intervals.length*.95)],after:window.__organismAudit.snapshot()});
+            resolve({fps:frames/wall,frames,wall,simulatedPerWallSecond:(world.time-simStart)/wall,p95FrameMs:intervals[Math.floor(intervals.length*.95)],p99FrameMs:intervals[Math.floor(intervals.length*.99)],longestFrameMs:intervals.at(-1),frameIntervals:intervals.length,intervalsOver20Ms:intervals.filter(v=>v>20).length,intervalsOver33_5Ms:intervals.filter(v=>v>33.5).length,after:window.__organismAudit.snapshot()});
           }requestAnimationFrame(measure);
         })""",8000)
 
@@ -180,6 +197,8 @@ with sync_playwright() as pw:
         reports.append(row);(args.output/'report.json').write_text(json.dumps(reports,indent=2))
         print(json.dumps(row),flush=True)
         assert result['frames']>0 and result['after']['player'] and not errors,row
+        assert 0<=result['intervalsOver33_5Ms']<=result['intervalsOver20Ms']<=result['frameIntervals'],row
+        assert 0<result['p95FrameMs']<=result['p99FrameMs']<=result['longestFrameMs'],row
         assert result['simulatedPerWallSecond']>.8,row
         assert result['after']['finite'] and max(abs(result['after']['massError']),abs(result['after']['energyError']))<1e-5,row
     assert reports[2]['scene']['stage']==3,reports[2]
@@ -199,6 +218,8 @@ with sync_playwright() as pw:
     (args.output/'normal-camera-report.json').write_text(json.dumps(normal_row,indent=2))
     print(json.dumps(normal_row),flush=True)
     assert camera['autoZoom'] and normal_result['frames']>0 and normal_result['after']['player'] and not errors,normal_row
+    assert 0<=normal_result['intervalsOver33_5Ms']<=normal_result['intervalsOver20Ms']<=normal_result['frameIntervals'],normal_row
+    assert 0<normal_result['p95FrameMs']<=normal_result['p99FrameMs']<=normal_result['longestFrameMs'],normal_row
     assert normal_result['simulatedPerWallSecond']>.8,normal_row
     assert normal_result['after']['finite'] and max(abs(normal_result['after']['massError']),abs(normal_result['after']['energyError']))<1e-5,normal_row
     assert normal_result['after']['stage']==3 and all(n>0 for n in normal_result['after']['stages']),normal_row

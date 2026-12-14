@@ -17,7 +17,7 @@ function importLivingWorld(source){
   for(const [key,n] of [['genome',7],['niche',4],['experience',4],['adapt',4],['roles',3],['chemical',3],['relay',2]])p[key]=weighted(members,key,n);
   p.intake=Array.from({length:3},(_,i)=>members.reduce((s,c)=>s+c.intake[i],0));
   for(const key of ['vx','vy','damage'])p[key]=members.reduce((s,c)=>s+c.m*c[key],0)/p.mass;
-  p.generation=Math.max(...members.map(c=>c.generation));p.fuseAfter=source.time+Math.max(0,...members.map(c=>c.cd||0));p.founders=[...new Set(members.map(c=>c.founder))];
+  p.generation=Math.max(...members.map(c=>c.generation));p.fuseAfter=source.time+Math.max(0,...members.map(c=>c.cd||0));p.founders=[...new Set(members.flatMap(c=>c.founders||[c.founder]))];
  }
  return world;
 }

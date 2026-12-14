@@ -1,0 +1,38 @@
+name: Paired live predator perception performance
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/perception-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium driver
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Compare identical naturally developed ecosystems
+        run: |
+          set -o pipefail
+          mkdir -p perception-audit
+          git show 174409f81a170ed9c8dd3238302d5a3309141c29:experiments/tissue-world.js > /tmp/perception-baseline.js
+          python experiments/live-playthrough.browser.py --baseline-world /tmp/perception-baseline.js --seed 43 --ages 480 --seconds 8 --output perception-audit | tee perception-audit/compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-perception-comparison
+          path: perception-audit/
+          if-no-files-found: warn
+          retention-days: 7

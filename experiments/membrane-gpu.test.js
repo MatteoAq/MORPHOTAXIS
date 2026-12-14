@@ -17,3 +17,18 @@ const bonds=q.flatMap((p,i)=>i%6?[{a:q[i-1],b:p,e:{a:i-1,b:i,count:1}}]:[]);cons
 // anything into the destination. The caller therefore has an exact fallback.
 let attempts=0,composites=0;const gpu=createMembraneGPU(()=>({getContext(){attempts++;return null}})),ctx={drawImage(){composites++}};for(let i=0;i<5;i++)assert.equal(gpu.render(ctx,{x:200,y:200,zoom:1.43},{w:600,h:400,dpr:2},shape,[],[23,61,58],[112,169,154]),false);assert.equal(attempts,1);assert.equal(composites,0);assert.equal(gpu.stats.reason,'WebGL2 unavailable');assert.equal(gpu.stats.fallbacks,1);
 console.log('PASS signed winding, holes, concavity, extracted contour mesh and context fallback',{points,triangles:m.fill.length/6});
+
+// Ownership uses the same screen-space outline widths in both backends.
+// Width changes must not affect the winding fill, at any camera scale or DPR.
+let widthChecks=0;
+for(const z of [.22,.53,1,2.6])for(const dpr of [1,2]){
+ const shapeLoops=[[0,0,120,0,120,100,0,100],[30,30,30,70,70,70,70,30]];
+ const foreign=mesh(shapeLoops,z,dpr),own=mesh(shapeLoops,z,dpr,2.25);
+ assert.deepEqual(own.fill,foreign.fill);assert.equal(own.stroke.length,foreign.stroke.length);
+ for(let j=0;j<foreign.stroke.length;j+=12){
+  const width=v=>Math.hypot(v[j]-v[j+2],v[j+1]-v[j+3]);
+  assert.ok(Math.abs(width(own.stroke)/width(foreign.stroke)-1.5)<1e-4);
+  widthChecks++;
+ }
+}
+console.log('PASS GPU ownership stroke width and unchanged fill geometry',widthChecks);

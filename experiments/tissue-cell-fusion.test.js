@@ -1,0 +1,32 @@
+/* Manual cellular fusion must retire its endpoint atomically and carry all
+ * ancestry through both subsequent division and the tissue-scale handoff. */
+const assert=require('node:assert/strict');
+const {createWorld}=require('../sim.js');
+const {importLivingWorld}=require('./live-transition.js');
+const w=createWorld(43);
+w.cells.splice(0,w.cells.length);w.food.splice(0);w.links.splice(0);
+const a=w.cell(1300,900,1,55,[.2,.3,.1],75),b=w.cell(1330,900,1,65,[.6,.1,.2],85),c=w.cell(1360,900,1,22,[.1,.2,.3],35),d=w.cell(1250,900,1,22,[.1,.2,.3],35);
+const enemy=w.cell(1320,900,2,22,[.1,.2,.3],35);
+w.links.push({a:a.id,b:b.id,flow:0,rest:1.04},{a:b.id,b:c.id,flow:0,rest:1.04},{a:a.id,b:c.id,flow:0,rest:1.04},{a:a.id,b:d.id,flow:0,rest:1.04});
+enemy.host=b.id;enemy.partner=a.id;b.generation=3;
+const totals=()=>w.cells.reduce((v,p)=>[v[0]+p.m,v[1]+p.energy],[0,0]);
+const before=totals();
+assert.equal(w.fuse(a,enemy),false);
+assert.equal(w.fuse(a,b),true);assert.deepEqual(totals(),before);
+assert.equal(b.m,0);assert.equal(b.energy,0);assert.ok(!w.cells.includes(b));
+assert.equal(w.fuse(c,b),false);assert.equal(w.split(b),null);
+assert.equal(w.lineages.get(b.id).mergedInto,a.id);assert.equal(w.lineages.get(b.id).dead,w.time);
+assert.deepEqual(a.founders,[a.id,b.id]);assert.equal(a.generation,3);assert.equal(w.census()[0].founders,4);
+assert.equal(enemy.host,0);assert.equal(enemy.partner,0);
+assert.equal(w.links.length,2);assert.ok(w.links.every(l=>l.a!==b.id&&l.b!==b.id&&l.a!==l.b));
+assert.equal(a.degree,2);assert.equal(c.degree,1);assert.equal(d.degree,1);
+assert.ok(Math.abs(a.traits[0]-(.2*55+.6*65)/120)<1e-12);
+assert.equal(w.fuse(a,c),false);
+const tissue=importLivingWorld(w),p=tissue.patches.find(p=>p.members.includes(a.id));
+assert.ok(p.founders.includes(b.id));assert.equal(tissue.census()[0].founders,4);
+assert.equal(tissue.census()[0].generation,3);
+a.cd=0;const child=w.split(a,Math.PI/2);
+assert.ok(child);assert.deepEqual(child.founders,a.founders);assert.notEqual(child.founders,a.founders);
+assert.equal(child.generation,4);assert.deepEqual(w.lineages.get(child.id).founders,a.founders);
+assert.deepEqual(totals(),before);assert.equal(w.census()[0].founders,4);
+console.log('PASS atomic cell fusion, conservation, topology, ancestry, division and tissue handoff');

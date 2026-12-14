@@ -425,7 +425,7 @@ function createTissueWorld(model,environment={}){
   const capacity=Math.max(180,a.initialMass*1.65),defense=clamp(b.traits[2]*.42+b.tissue[2]*.22+b.chemical[1]*.45,0,.85);
   const hunger=clamp(1-a.energy/(a.mass*1.25),0,1),amount=Math.min(b.mass,dt*(.35+1.2*a.traits[1])*Math.sqrt(Math.max(1,a.count))*(1-defense)*hunger);
   if(amount<=1e-8)return;
-  const oldA=a.mass,oldB=b.mass,stored=b.energy*amount/oldB,gain=Math.min(amount*.65,Math.max(0,capacity-oldA)),converted=amount*2.1;
+  const oldA=a.mass,oldB=b.mass,stored=amount===oldB?b.energy:Math.min(b.energy,b.energy*amount/oldB),gain=Math.min(amount*.65,Math.max(0,capacity-oldA)),converted=amount*2.1;
   b.mass-=amount;b.energy-=stored;b.count*=b.mass/oldB;b.damage=1;
   a.mass+=gain;a.count*=a.mass/oldA;a.energy+=stored+converted;a.traits[1]=clamp(a.traits[1]+amount*.009/Math.max(1,a.count),0,1);
   if(a.intake)a.intake[1]+=amount;if(a.experience)a.experience[1]=clamp(a.experience[1]+amount*.008/Math.max(1,a.count),0,1);

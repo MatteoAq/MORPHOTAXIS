@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {createOrganismWorld,STAGES}=require('./organism-world.js');
+const {createOrganismWorld,STAGES,DIET_BUDGET,specialization}=require('./organism-world.js');
 const {createColonyPilot}=require('./colony-replay.js');
 const EPS=1e-7;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
@@ -76,6 +76,62 @@ for(const seed of [42,43]){
  const child=w.split(adult);assert.ok(child);assert.equal(child.adultStage,adult.adultStage);
  assert.equal(w.evolve(player,3),true);
 }
+// Adaptation is acquired by action, not purchased as a class. Test resource
+// sources separately so an organism cannot learn a parasite role from carrion.
+const specializationWorld=()=>createOrganismWorld(19,{empty:true,renew:false});
+function boundedDiet(c){
+ assert.ok(c.traits.every(v=>v>=0&&v<=1));
+ assert.ok(c.traits.reduce((a,b)=>a+b,0)<=DIET_BUDGET+1e-10);
+ assert.ok(c.practice.length===7&&c.practice.every(v=>v>=0&&v<=1));
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,900,1,160,[.54,.54,.52],200,2),start=p.traits.slice();
+ w.consume(p,{type:1,mass:120});boundedDiet(p);
+ assert.equal(p.experience[1],0);assert.equal(p.practice[2],0);assert.equal(specialization(p).id,'scavenger');
+ const after=p.traits.slice();assert.ok(after[1]>start[1]&&after[0]<start[0]);
+ w.consume(p,{type:2,mass:120});boundedDiet(p);assert.equal(specialization(p).id,'mineral');
+ w.consume(p,{type:0,mass:120});boundedDiet(p);assert.equal(specialization(p).id,'grazer');
+}
+{
+ const w=specializationWorld(),p=w.spawn(500,420,1,160,[.95,.05,.05],200,2),start=w.totals();
+ for(let i=0;i<60*20;i++)w.step(1/60,{manualIdle:true});boundedDiet(p);
+ assert.ok(p.practice[0]>.4);assert.equal(specialization(p).id,'phototroph');assert.ok(w.stats.solarGrowth>0);balance(w,start);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,90,[.05,.9,.03],35,0),q=w.spawn(1330,600,2,20,[.05,.05,.03],30,0),start=w.totals();
+ for(let i=0;i<60*10&&q.m>=4;i++){p.x=1300;p.y=600;q.x=p.x+w.r(p)+w.r(q)-2;q.y=p.y;w.step(1/60,{manualIdle:true})}
+ boundedDiet(p);assert.ok(p.practice[1]>.08);assert.equal(p.practice[2],0);assert.equal(p.experience[1],0);assert.ok(w.ledger.predationWaste>0);assert.equal(specialization(p).id,'predator');balance(w,start);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,25,[.05,.42,.04],1,0),q=w.spawn(1350,600,2,120,[.05,.03,.05],250,1),start=w.totals();
+ for(let i=0;i<60*25;i++){p.x=1300;p.y=600;q.x=p.x+w.r(p)+w.r(q)+2;q.y=p.y;w.step(1/60,{manualIdle:true})}
+ boundedDiet(p);assert.ok(p.practice[2]>.05&&p.niche[1]>.2&&w.stats.stolen>0);assert.equal(specialization(p).id,'parasite');balance(w,start);
+}
+{
+ function move(traits){const w=specializationWorld(),p=w.spawn(1300,600,1,22,traits,50,0);for(let i=0;i<120;i++)w.step(1/60,{target:{x:2400,y:600}});return p.x-1300}
+ assert.ok(move([.05,.05,.95])<move([.95,.05,.05])*.85);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,80,[.4,.12,.08],130,1),start=w.totals();
+ for(let k=0;k<8;k++)w.food.push({type:0,mass:3,x:p.x+w.r(p)+25,y:p.y+k*.3,phase:0});
+ for(let i=0;i<60*35;i++)w.step(1/60,{manualIdle:true});
+ assert.ok(w.stats.filtered>0&&p.practice[3]>0);balance(w,start);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,60,[.65,.03,.05],150,1),q=w.spawn(1350,600,2,60,[.05,.03,.75],1,1),start=w.totals();
+ for(let i=0;i<60*25;i++){p.x=1300;p.y=600;q.x=p.x+w.r(p)+w.r(q)+2;q.y=p.y;w.step(1/60,{manualIdle:true})}
+ assert.ok(w.stats.exchanged>0&&p.practice[4]>0&&q.practice[4]>0);balance(w,start);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,120,[.1,.1,.1],1,1);
+ for(let i=0;i<60*35;i++)w.step(1/60,{manualIdle:true});
+ assert.ok(p.resting>.25&&p.niche[3]>.3);
+}
+{
+ const w=specializationWorld(),p=w.spawn(1300,600,1,150,[1,.6,0],250,1);w.consume(p,{type:1,mass:50});
+ const old=p.practice.slice(),q=w.split(p);assert.ok(q);boundedDiet(q);boundedDiet(p);assert.notEqual(q.practice,p.practice);assert.ok(q.practice.every((v,i)=>Math.abs(v-old[i]*.65)<1e-10));
+}
+console.log('PASS acquired feeding specialization, competing anatomy, actual prey and host behavior, light, filtration, exchange, rest and inheritance');
 for(const seed of [42,43,69]){
  const w=createOrganismWorld(seed),start=w.totals(),p=w.player();let target=null;
  for(let i=0;i<60*600;i++){
@@ -83,7 +139,7 @@ for(const seed of [42,43,69]){
    let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}
   }
   w.step(1/60,w.player()?{target}:{});
-  if((i+1)%14400===0||i===60*600-1){assert.ok(w.totals().stages.every(n=>n>0),[seed,w.time,w.totals().stages]);assert.ok(w.organisms.every(c=>c.stage<=c.adultStage));balance(w,start)}
+  if((i+1)%14400===0||i===60*600-1){assert.ok(w.totals().stages.every(n=>n>0),[seed,w.time,w.totals().stages]);assert.ok(w.organisms.every(c=>c.stage<=c.adultStage));for(const c of w.organisms)boundedDiet(c);balance(w,start)}
  }
  assert.equal(w.player(),p);assert.equal(p.stage,3);
  assert.ok(w.totals().stages[0]>=20);assert.ok(w.totals().stages[3]<w.totals().bodies/3);

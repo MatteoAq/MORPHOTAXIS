@@ -161,7 +161,7 @@ with sync_playwright() as pw:
         assert pg.evaluate('!tissueView')
         pg.click('#grow')
         pg.mouse.click(width/2,height/2)
-        assert pg.evaluate('world.signals.at(-1)?.type===4')
+        assert pg.evaluate('world.signals.at(-1)?.type===4&&world.signals.at(-1)?.persistent')
         pg.evaluate('cam={x:core().x,y:core().y};zoom=.53;render(world.time);updateHUD()')
         if width in (1440,390,320):
             pg.screenshot(path=str(args.output/f'colony-{width}.png'))
@@ -265,18 +265,13 @@ with sync_playwright() as pw:
     errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
     pg.set_content(frozen)
     pg.click('#start')
+    pg.add_script_tag(content=(root/'colony-replay.js').read_text())
     outcome=pg.evaluate("""()=>{
       world=createOrganismWorld(42);playing=true;paused=false;dead=false;tissueView=false;
       lightLayer.clear();select(0);const p=core(),initial=world.totals();
-      let target=null,lastMark=-20,enteredAt=null;
-      for(let i=0;i<60*300&&core()&&!world.collective.supercolony;i++){
-        if(!world.collective.active){
-          if(i%20===0){let best=-1;for(const f of world.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
-          if(p.stage>=1&&world.canSplit(p)){divide();if(world.canEnterCollective()){enterColony();enteredAt=world.time}}
-        }
-        if(world.collective.active&&world.time-lastMark>12){lastMark=world.time;select(4);for(const c of world.ownMembers().slice(0,3))placeSignal(c)}
-        advance(1/60,world.collective.active?{}:{target});
-      }
+      const pilot=createColonyPilot(world,{divide,enter:enterColony,mark(x,y,type){select(type);placeSignal({x,y})},clear:()=>$('clear').click(),advance});
+      for(let i=0;i<60*720&&pilot.step();i++){}
+      const enteredAt=pilot.enteredAt;
       const status=world.colonyStatus(),totals=world.totals(),l=world.ledger,own=world.ownMembers();
       if(own.length){cam={x:own.reduce((v,c)=>v+c.x,0)/own.length,y:own.reduce((v,c)=>v+c.y,0)/own.length};zoom=.53}
       render(world.time);updateHUD();

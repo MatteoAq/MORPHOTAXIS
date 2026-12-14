@@ -85,7 +85,8 @@ function visualFood(t,visible){
  ctx.fillStyle=rgba(cols[type],small?.45:.65);ctx.fill();if(!small){ctx.strokeStyle=rgba(cols[type],.9);ctx.lineWidth=.9;ctx.stroke()}}
 }
 const waterRandom=Array.from({length:1000},(_,i)=>{const x=Math.sin(i*78.233+4.61)*43758.5453;return x-Math.floor(x)});
-function visualWater(t){
+function visualWater(t,target=ctx){
+ const ctx=target;
  // Three vector depth planes; static seed, slow camera parallax, no raster textures.
  const w=view.w,h=view.h;const g=ctx.createLinearGradient(0,0,w,h),warm=.5+.5*Math.sin(cam.x*.003+cam.y*.002),cool=Math.round(24+warm*14);g.addColorStop(0,'#081921');g.addColorStop(.53,`rgb(11,${cool+12},${cool+17})`);g.addColorStop(1,'#07131d');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
  const hash=i=>waterRandom[i];const wrap=(v,m)=>(v%m+m)%m;
@@ -124,7 +125,8 @@ function visualEffects(t){
 // Raster backing surfaces are private framebuffers, generated exclusively from vector gradients.
 // They do not contain image assets and are rebuilt at the exact output resolution.
 let vignetteBuffer=null,vignetteKey="";
-function visualVignette(){
+function visualVignette(target=ctx){
+ const ctx=target;
  const w=cv.width,h=cv.height,key=w+":"+h+":"+view.dpr;
  if(key!==vignetteKey||!vignetteBuffer){
   vignetteBuffer=document.createElement("canvas");vignetteBuffer.width=w;vignetteBuffer.height=h;const c=vignetteBuffer.getContext("2d");c.setTransform(view.dpr,0,0,view.dpr,0,0);

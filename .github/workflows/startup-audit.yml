@@ -1,0 +1,39 @@
+name: Multi-seed initial gameplay
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/startup-audit.yml'
+      - 'experiments/startup-audit.js'
+      - 'experiments/live-transition.js'
+      - 'sim.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [42, 43, 44, 45, 46, 47]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Replay both initial strategies
+        run: |
+          set -o pipefail
+          mkdir -p startup-audit
+          for policy in baseline resource; do
+            node experiments/startup-audit.js ${{ matrix.seed }} "$policy" | tee -a startup-audit/result.jsonl || exit 1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-${{ matrix.seed }}
+          path: startup-audit/
+          retention-days: 7

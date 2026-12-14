@@ -56,6 +56,28 @@ with sync_playwright() as pw:
                 assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,stage,name,b)
             for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
                 assert not intersects(boxes[a],boxes[b]),(width,stage,a,b,boxes)
+        # Cached mature bodies require no contour reconstruction on a cache hit.
+        # Damage and camera/scale changes still calculate exact geometry.
+        cache_info=pg.evaluate("""()=>{
+          const c=world.organisms.find(p=>p.stage>0&&p.team!==1),original=organismShape;
+          if(!c)throw new Error('Missing mature creature');
+          const old={zoom,damage:c.damage,guard:c.chemical[1]},t=world.time;
+          let calls=0;
+          organismShape=function(...args){calls++;return original(...args)};
+          try{
+            zoom=.53;c.damage=0;c.chemical[1]=0;
+            const cached=organismArt.get(c.id);
+            if(cached){organismArtPixels-=cached.size*cached.size;organismArt.delete(c.id)}
+            visualOrganism(c,t);const initial=calls;
+            visualOrganism(c,t+.005);const hit=calls-initial;
+            c.damage=.8;const beforeDamage=calls;
+            visualOrganism(c,t+.010);const damage=calls-beforeDamage;
+            c.damage=0;zoom=.70;const beforeZoom=calls;
+            visualOrganism(c,t+.015);const refresh=calls-beforeZoom;
+            return {initial,hit,damage,refresh};
+          }finally{organismShape=original;zoom=old.zoom;c.damage=old.damage;c.chemical[1]=old.guard}
+        }""")
+        assert cache_info=={'initial':1,'hit':0,'damage':1,'refresh':1},cache_info
         # Slow backdrop and fixed vignette must not change foreground geometry,
         # input coordinates or canvas resolution. Small time deltas reuse only
         # the backdrop; a camera move or resize invalidates it immediately.

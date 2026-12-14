@@ -25,5 +25,5 @@ for(let i=0;i<postTransitionSeconds*60;i++){
 }
 const totals=w.totals(),l=w.ledger,errors={mass:totals.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste,energy:totals.energy-initial.energy-l.foodEnergy-l.solar-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow};
 assert.ok(Math.abs(errors.mass)<1e-5&&Math.abs(errors.energy)<1e-5,'conservation');assert.ok(totals.active>=100&&w.growthStats.ownBirths>0&&mass(ownPatches(w))>initialOwn,'natural growth');
-const meta={seed,transition:live.transition,postTransitionSeconds,totals,errors,ownCount:ownPatches(w).length,ownMass:mass(ownPatches(w)),growthStats:w.growthStats};
-const output=process.argv[2]||'natural-render-fixture.json';fs.writeFileSync(output,JSON.stringify({meta,W:w.W,H:w.H,patches:w.patches,edges:w.edges,food:w.food,lights:w.lights,signals:w.signals,time:w.time,growthStats:w.growthStats}));console.log('Fixture',output,meta);
+const meta={seed,transition:live.transition,postTransitionSeconds,totals,errors,ownCount:ownPatches(w).length,ownMass:mass(ownPatches(w)),growthStats:w.growthStats,nutrientStats:w.nutrientStats};
+const output=process.argv[2]||'natural-render-fixture.json';fs.writeFileSync(output,JSON.stringify({meta,W:w.W,H:w.H,patches:w.patches,edges:w.edges,food:w.food,lights:w.lights,signals:w.signals,time:w.time,growthStats:w.growthStats,nutrientRenewal:w.nutrientRenewal,nutrientRandomState:w.nutrientRandomState}));console.log('Fixture',output,meta);

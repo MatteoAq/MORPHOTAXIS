@@ -14,8 +14,8 @@ function flatten(loop,zoom,dpr=1){
 }
 // Signed triangle fans preserve winding for concave polygons and holes. The
 // GPU increments/decrements stencil for front/back faces, then fills nonzero.
-function mesh(loops,zoom,dpr=1){
- const fill=[],stroke=[],half=.75/zoom;
+function mesh(loops,zoom,dpr=1,strokeWidth=1.5){
+ const fill=[],stroke=[],half=strokeWidth*.5/zoom;
  for(const loop of loops){const p=flatten(loop,zoom,dpr),n=p.length/2;if(n<3)continue;
   for(let i=1;i<n-1;i++)fill.push(p[0],p[1],p[2*i],p[2*i+1],p[2*i+2],p[2*i+3]);
   const sides=[];
@@ -51,7 +51,7 @@ function createMembraneGPU(makeCanvas){
   buffer=gl.createBuffer();loc={point:gl.getAttribLocation(program,'point')};for(const k of ['center','scale','start','axis','c0','c1','c2'])loc[k]=gl.getUniformLocation(program,k);
   canvas.addEventListener?.('webglcontextlost',()=>fail('context lost'));return true;
  }catch(e){return fail(e.message)}}
- function render(ctx,camera,view,shape,regions,base,border){
+ function render(ctx,camera,view,shape,regions,base,border,strokeWidth=1.5){
   // Fallback contours may not have vector loops. Do not mix partial results.
   if(!shape.loops||regions.some(r=>!r.shape.loops)||!init())return false;
   try{const dpr=view.dpr||1,w=Math.ceil(view.w*dpr),h=Math.ceil(view.h*dpr),z=camera.zoom;
@@ -62,7 +62,7 @@ function createMembraneGPU(makeCanvas){
    gl.uniform2f(loc.center,camera.x,camera.y);gl.uniform2f(loc.scale,2*z/view.w,-2*z/view.h);
    const x0=camera.x-view.w/(2*z),x1=camera.x+view.w/(2*z),y0=camera.y-view.h/(2*z),y1=camera.y+view.h/(2*z),quad=new Float32Array([x0,y0,x1,y0,x0,y1,x0,y1,x1,y0,x1,y1]);
    function draw(v){if(!v.length)return;gl.bufferData(gl.ARRAY_BUFFER,v,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,v.length/2)}
-   function data(q){let a=meshes.get(q.loops);if(!a||a.z!==z||a.dpr!==dpr){a={...mesh(q.loops,z,dpr),z,dpr};meshes.set(q.loops,a)}return a}
+   function data(q){let a=meshes.get(q.loops);if(!a||a.z!==z||a.dpr!==dpr||a.strokeWidth!==strokeWidth){a={...mesh(q.loops,z,dpr,strokeWidth),z,dpr,strokeWidth};meshes.set(q.loops,a)}return a}
    function pigment(q,colors){const dx=q.x1-q.x0,dy=q.y1-q.y0,d=dx*dx+dy*dy||1;gl.uniform2f(loc.start,q.x0,q.y0);gl.uniform2f(loc.axis,dx/d,dy/d);for(let i=0;i<3;i++)gl.uniform3f(loc['c'+i],...colors[i].map(v=>v/255))}
    function fill(q,colors){const rect=projectedBounds(q.loops,camera,view);if(!rect){stats.culledFills++;return}stats.fillPasses++;stats.stencilPixels+=rect.w*rect.h;stats.unboundedStencilPixels+=w*h;gl.enable(gl.SCISSOR_TEST);gl.scissor(rect.x,rect.y,rect.w,rect.h);gl.enable(gl.STENCIL_TEST);gl.stencilMask(255);gl.clear(gl.STENCIL_BUFFER_BIT);gl.colorMask(false,false,false,false);gl.stencilFunc(gl.ALWAYS,0,255);gl.stencilOpSeparate(gl.FRONT,gl.KEEP,gl.KEEP,gl.INCR_WRAP);gl.stencilOpSeparate(gl.BACK,gl.KEEP,gl.KEEP,gl.DECR_WRAP);draw(data(q).fill);gl.colorMask(true,true,true,true);gl.stencilFunc(gl.NOTEQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);pigment(q,colors);draw(quad);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST)}
    fill(shape,[base,base,base]);for(const r of regions)fill(r.shape,r.colors);pigment(shape,[border,border,border]);draw(data(shape).stroke);

@@ -8,6 +8,8 @@ on:
       - 'experiments/tissue-world.js'
       - 'experiments/live-transition.js'
       - 'experiments/tissue-*.test.js'
+      - 'experiments/membrane-gpu.js'
+      - 'experiments/membrane-gpu.test.js'
       - 'experiments/tissue-render.js'
       - 'experiments/ownership-contrast.browser.test.py'
       - 'experiments/live.html'

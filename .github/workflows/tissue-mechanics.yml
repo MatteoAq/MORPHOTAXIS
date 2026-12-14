@@ -10,6 +10,8 @@ on:
       - 'experiments/tissue-*.test.js'
       - 'experiments/tissue-render.js'
       - 'experiments/ownership-contrast.browser.test.py'
+      - 'experiments/live.html'
+      - 'experiments/live-hud.browser.test.py'
 permissions:
   contents: read
 concurrency:
@@ -44,6 +46,10 @@ jobs:
           python -m playwright install --with-deps chromium
           git show 0bd4082602fa0e6c945f006203deed41ca7803dd:experiments/tissue-render.js > /tmp/ownership-before.js
           python experiments/ownership-contrast.browser.test.py /tmp/ownership-before.js | tee audit/ownership.log
+      - name: Verify live HUD controls and layout in Chromium
+        run: |
+          set -o pipefail
+          python experiments/live-hud.browser.test.py audit/fixture.json | tee audit/hud.log
       - name: Bundle playable prototype
         run: |
           python - <<'PY'

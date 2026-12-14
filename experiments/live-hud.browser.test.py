@@ -17,7 +17,7 @@ fixture=json.loads(args.fixture.read_text())
 with sync_playwright() as pw:
     executable=os.environ.get('CHROMIUM') or shutil.which('chromium')
     browser=pw.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
-    for width,height in [(1440,900),(1101,700),(1024,768),(800,600),(561,700),(560,700),(480,800),(390,844),(320,640)]:
+    for width,height in [(1440,900),(1281,700),(1280,700),(1200,700),(1160,700),(1101,700),(1024,768),(851,700),(850,700),(800,600),(561,700),(560,700),(480,800),(390,844),(320,640)]:
         pg=browser.new_page(viewport={'width':width,'height':height},has_touch=width<=500)
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
         pg.set_content(html)
@@ -130,6 +130,10 @@ with sync_playwright() as pw:
         assert stats['bottom']<=bottom['y'] or stats['right']<=bottom['x'],layout
         assert stats['right']<=mini['x'] or stats['y']>=mini['bottom'],layout
         assert mini['y']>=layout['state']['bottom'] or mini['x']>=layout['state']['right'],layout
+        hint=pg.locator('.hint').bounding_box()
+        if hint:
+            for rect in [pg.locator('.mini').bounding_box(),pg.locator('.bottom').bounding_box()]:
+                assert hint['x']+hint['width']<=rect['x'] or rect['x']+rect['width']<=hint['x'] or hint['y']+hint['height']<=rect['y'] or rect['y']+rect['height']<=hint['y'],(width,hint,rect)
         assert layout['energy']['height']==3 and layout['energy']['width']>0,layout
         reserve=pg.evaluate('Math.round(100*own().reduce((s,p)=>s+p.energy,0)/Math.max(1,2.7*own().reduce((s,p)=>s+biomass(p),0)))')
         assert layout['val']==f'{reserve}%',layout

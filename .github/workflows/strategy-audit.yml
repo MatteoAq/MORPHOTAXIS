@@ -1,0 +1,35 @@
+name: Compare colony survival strategies
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/strategy-audit.yml'
+      - 'experiments/strategy-audit.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      matrix:
+        policy: [baseline, adaptive]
+      fail-fast: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Replay 600 seconds of unmodified gameplay
+        run: |
+          set -o pipefail
+          mkdir -p strategy-audit
+          node experiments/strategy-audit.js ${{ matrix.policy }} | tee strategy-audit/${{ matrix.policy }}.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strategy-${{ matrix.policy }}
+          path: strategy-audit/
+          retention-days: 7

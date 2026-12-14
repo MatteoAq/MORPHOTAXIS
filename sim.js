@@ -344,6 +344,6 @@ function createWorld(seed=42){
  for(let i=0;i<60;i++){let x,y;do{x=rand()*W;y=rand()*H}while((x-W/2)**2+(y-H/2)**2<210**2);cell(x,y,2+i%8,12+rand()*30,[rand()*.5,rand()*.45,rand()*.4],35);}
  for(let i=0;i<650;i++)pellet();
  for(let i=0;i<48;i++)pellet(W/2+(rand()-.5)*330,H/2+(rand()-.5)*330,i%3);
- return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get colonyEstablished(){return colonyEstablished},get time(){return time}};
+ return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get colonyEstablished(){return colonyEstablished},get nutrientRandomState(){return s},get time(){return time}};
 }
 if(typeof module!=='undefined')module.exports={createWorld};

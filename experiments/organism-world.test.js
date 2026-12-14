@@ -65,4 +65,27 @@ for(const seed of [42,43]){
  assert.ok(w.organisms.every(c=>c.m>=4&&c.energy>=0&&c.energy<=c.m*2.7+EPS&&Number.isFinite(c.x)&&Number.isFinite(c.y)));
  console.log('PASS natural mixed-stage progression',seed,JSON.stringify(changes),JSON.stringify(w.totals()));
 }
+// Ordinary species retain a heritable adult body plan instead of all
+// converging to the highest stage. The player remains free to advance.
+{
+ const w=createOrganismWorld(12,{empty:true,renew:false}),player=w.spawn(1300,900,1,55,[.5,.1,.1],100);
+ const adult=w.spawn(500,500,2,70,[.5,.1,.1],120,0);
+ assert.equal(adult.adultStage,0);assert.equal(player.adultStage,3);
+ for(let i=0;i<240;i++)assert.equal(w.evolve(adult,1/60),false);
+ const child=w.split(adult);assert.ok(child);assert.equal(child.adultStage,adult.adultStage);
+ assert.equal(w.evolve(player,3),true);
+}
+for(const seed of [42,43,69]){
+ const w=createOrganismWorld(seed),start=w.totals(),p=w.player();let target=null;
+ for(let i=0;i<60*600;i++){
+  if(i%20===0&&w.player()){
+   let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}
+  }
+  w.step(1/60,w.player()?{target}:{});
+  if((i+1)%14400===0||i===60*600-1){assert.ok(w.totals().stages.every(n=>n>0),[seed,w.time,w.totals().stages]);assert.ok(w.organisms.every(c=>c.stage<=c.adultStage));balance(w,start)}
+ }
+ assert.equal(w.player(),p);assert.equal(p.stage,3);
+ assert.ok(w.totals().stages[0]>=20);assert.ok(w.totals().stages[3]<w.totals().bodies/3);
+ console.log('PASS sustained mixed-stage population',seed,JSON.stringify(w.totals()));
+}
 console.log('PASS individual evolution, independent reproduction, inherited functions, resource accounting and mixed-stage ecology');

@@ -19,7 +19,7 @@ function createOrganismWorld(seed=42,options={}){
  const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,signal:0,solarGrowth:0,evolutions:0,ownEvolutions:0,autoBirths:0};
  const ledger={foodMass:0,foodEnergy:0,solarEnergy:0,solarMass:0,metabolism:0,growthEnergy:0,starvation:0,predationWaste:0,predationEnergy:0,overflow:0,detritusMass:0,detritusEnergy:0};
  const r=c=>4.1*Math.sqrt(Math.max(0,c.m)),capacity=c=>STAGES[c.stage].capacity;
- function illumination(c){let best=0;for(const l of lights)best=Math.max(best,1-dist(c,l)/l.r);return best}
+ function illumination(c){let best=0;for(const l of lights){if(Math.abs(c.x-l.x)>l.r||Math.abs(c.y-l.y)>l.r)continue;best=Math.max(best,1-dist(c,l)/l.r)}return best}
  function confine(c){const radius=r(c);c.x=clamp(c.x,radius,W-radius);c.y=clamp(c.y,radius,H-radius)}
  function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
   if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
@@ -141,8 +141,8 @@ function createOrganismWorld(seed=42,options={}){
   }
   for(const c of byId.values()){if(!c.host)continue;const host=byId.get(c.host);if(!host||dist(c,host)>r(c)+r(host)+35)c.host=0}
  }
- function physiology(c,dt,light,speed,threat){
-  const k=1-Math.exp(-dt/22),f=1-Math.exp(-dt/9),a=c.adapt,t=c.tissue,q=c.roles;
+ function physiology(c,dt,light,speed,threat,k=1-Math.exp(-dt/22),f=1-Math.exp(-dt/9)){
+  const a=c.adapt,t=c.tissue,q=c.roles;
   const target=[light,clamp(speed/100,0,1),threat,c.stage/3];
   for(let i=0;i<4;i++)a[i]+=(target[i]-a[i])*k;
   const roles=[c.traits[0]*(.4+.6*a[0]),c.traits[1]*(.5+.5*a[1]),c.traits[2]*(.45+.35*a[2]+.2*a[3])];
@@ -159,18 +159,18 @@ function createOrganismWorld(seed=42,options={}){
  function step(dt,input={}){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
   for(let i=signals.length-1;i>=0;i--){signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
-  const core=player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5);
+  const core=player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
   for(const c of organisms){
    if(c.m<4)continue;c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
    let ax=0,ay=0,threat=c.damage;const steer=(x,y,k)=>{const dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
    const local=[0,0,0];let sx=0,sy=0;
    if(c.team===1)for(const q of signals){const d=dist(c,q);if(d>=q.radius)continue;const w=q.life/18*(1-d/q.radius);if(q.type>=2){if(c.stage>=1)local[q.type-2]+=w}else if(d>2){const k=(q.type===0?2.3:-2.7)*w;sx+=(q.x-c.x)/d*k;sy+=(q.y-c.y)/d*k}}
-   for(let i=0;i<3;i++)c.chemical[i]+=(clamp(local[i],0,1)-c.chemical[i])*(1-Math.exp(-dt*5));
+   for(let i=0;i<3;i++)c.chemical[i]+=(clamp(local[i],0,1)-c.chemical[i])*chemicalK;
    const light=illumination(c);
    if(c===core&&input.target)steer(input.target.x,input.target.y,1.8);
    else if(c!==core||!input.manualIdle){
     let best=null,score=0;const reach=340+r(c)*.5;
-    for(const f of nutrients(c,reach,foodScratch)){if(f.mass<=0)continue;const d=dist(c,f);if(d>reach)continue;const v=(1+2*c.traits[f.type])/(d+25);if(v>score){best=f;score=v}}
+    for(const f of nutrients(c,reach,foodScratch)){if(f.mass<=0||Math.abs(f.x-c.x)>reach||Math.abs(f.y-c.y)>reach)continue;const d=dist(c,f);if(d>reach)continue;const v=(1+2*c.traits[f.type])/(d+25);if(v>score){best=f;score=v}}
     if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-.65*c.chemical[1])*(1-.75*light*c.traits[0]));
     else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
     for(const o of near(c,300,scratch)){
@@ -187,7 +187,7 @@ function createOrganismWorld(seed=42,options={}){
    const norm=Math.max(1,Math.hypot(ax,ay));c.vx+=(ax/norm*speed-c.vx)*smooth;c.vy+=(ay/norm*speed-c.vy)*smooth;
    const movement=Math.hypot(c.vx,c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
    c.x+=c.vx*dt;c.y+=c.vy*dt;confine(c);
-   const illuminationNow=illumination(c);physiology(c,dt,illuminationNow,movement,threat);ecologyTraits(c,dt,illuminationNow,movement);
+   const illuminationNow=illumination(c);physiology(c,dt,illuminationNow,movement,threat,physK,tissueK);ecologyTraits(c,dt,illuminationNow,movement,ecoK);
    // All costs and production are continuous functions of body mass, not
    // sums over retained cells. Larger organisms have proportionate reserves.
    const scale=Math.sqrt(c.m/22),production=dt*scale*illuminationNow*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0]);c.energy+=production;ledger.solarEnergy+=production;
@@ -195,8 +195,8 @@ function createOrganismWorld(seed=42,options={}){
    const paid=Math.min(c.energy,cost);c.energy-=paid;ledger.metabolism+=paid;if(paid<cost){const loss=Math.min(c.m,(cost-paid)*.5);c.m-=loss;ledger.starvation+=loss}
    if(c.m<4)continue;
    if(illuminationNow>.25&&c.traits[0]>.35){const gain=Math.min(Math.max(0,capacity(c)-c.m),Math.max(0,c.energy-c.m*1.65)/8,dt*scale*illuminationNow*c.traits[0]*(1.6+c.tissue[0]*1.5)*(1+.4*c.chemical[2]));c.energy-=gain*8;c.m+=gain;ledger.solarMass+=gain;ledger.growthEnergy+=gain*8;if(c.team===1)stats.solarGrowth+=gain}
-   for(const f of nutrients(c,r(c)+4,foodScratch))if(f.mass>0&&dist(c,f)<r(c)+3)consume(c,f);
-   if(c.niche[0]>.085&&movement<55){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
+   for(const f of nutrients(c,r(c)+4,foodScratch)){if(f.mass<=0)continue;const reach=r(c)+3;if(Math.abs(f.x-c.x)>=reach||Math.abs(f.y-c.y)>=reach)continue;if(dist(c,f)<reach)consume(c,f)}
+   if(c.niche[0]>.085&&movement<55){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
    limitEnergy(c);evolve(c,dt);
   }
   // One broad-phase circle per living organism, including mixed stages.

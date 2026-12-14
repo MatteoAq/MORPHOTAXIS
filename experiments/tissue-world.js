@@ -311,7 +311,7 @@ function createTissueWorld(model,environment={}){
   }
   if(!best)return false;
   const energy=p.energy*fraction,count=p.count*fraction,ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2);
-  const child={...p,id:slot,lineageId:nextLineageId++,parent:p.id,parentLineage:p.lineageId,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
+  const child={...p,id:slot,lineageId:nextLineageId++,parent:p.id,parentLineage:p.lineageId,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,fuseAfter:time+8,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
   for(const key of ['traits','tissue','chemical','relay','genome','niche','experience','adapt','roles','founders'])if(Array.isArray(p[key]))child[key]=p[key].slice();
   // Preserve the cellular inheritance rule at tissue births. Mutation is
   // reproducible for a lineage and does not depend on rendering or frame rate.
@@ -326,7 +326,7 @@ function createTissueWorld(model,environment={}){
   child.experience=p.experience.map(v=>v*.8);
   child.adapt=p.adapt.map(v=>v*.65);
   if(p.intake){child.intake=p.intake.map(v=>v*fraction);p.intake=p.intake.map(v=>v*(1-fraction))}
-  p.mass=parentMass;p.energy-=energy;p.count-=count;p.initialMass=parentMass;p.initialRx=rp*Math.sqrt(ratio);p.initialRy=rp/Math.sqrt(ratio);p.rx=p.initialRx;p.ry=p.initialRy;p.growth=0;
+  p.mass=parentMass;p.energy-=energy;p.count-=count;p.initialMass=parentMass;p.initialRx=rp*Math.sqrt(ratio);p.initialRy=rp/Math.sqrt(ratio);p.rx=p.initialRx;p.ry=p.initialRy;p.growth=0;p.fuseAfter=time+8;
   child.rx=child.initialRx;child.ry=child.initialRy;
   if(slot===patches.length)patches.push(child);
   else{

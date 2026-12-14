@@ -5,6 +5,7 @@ on:
       - experiment/multiscale-tissues
     paths:
       - '.github/workflows/browser-strategy.yml'
+      - 'experiments/tissues.js'
   workflow_dispatch:
 permissions:
   contents: read

@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     executable=os.environ.get('CHROMIUM') or shutil.which('chromium')
     browser=pw.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
     for width,height in [(1440,900),(1101,700),(1024,768),(800,600),(561,700),(560,700),(480,800),(390,844),(320,640)]:
-        pg=browser.new_page(viewport={'width':width,'height':height})
+        pg=browser.new_page(viewport={'width':width,'height':height},has_touch=width<=500)
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
         pg.set_content(html)
         pg.click('#start')
@@ -41,6 +41,33 @@ with sync_playwright() as pw:
         assert pg.evaluate('world.signals.at(-1).type')==3
         pg.click('#clear')
         assert pg.evaluate('world.signals.length')==0
+        # The map is a real world-coordinate control, not a decorative overlay.
+        target=pg.evaluate("""()=>{
+          const o=own(),corners=[.08,.92].flatMap(x=>[.08,.92].map(y=>({x,y})));
+          return corners.sort((a,b)=>Math.min(...o.map(p=>Math.hypot(p.x-b.x*world.W,p.y-b.y*world.H)))-Math.min(...o.map(p=>Math.hypot(p.x-a.x*world.W,p.y-a.y*world.H))))[0];
+        }""")
+        box=pg.locator('#mini').bounding_box()
+        x,y=box['x']+box['width']*target['x'],box['y']+box['height']*target['y']
+        if width<=500:pg.touchscreen.tap(x,y)
+        else:pg.mouse.click(x,y)
+        mark=pg.evaluate('({signal:world.signals.at(-1),length:world.signals.length,W:world.W,H:world.H})')
+        assert mark['length']==1 and mark['signal']['type']==3 and mark['signal']['radius']==260,mark
+        assert abs(mark['signal']['x']/mark['W']-target['x'])<=2/box['width'],mark
+        assert abs(mark['signal']['y']/mark['H']-target['y'])<=2/box['height'],mark
+        out=pg.evaluate('!own().some(p=>Math.hypot(p.x-world.signals.at(-1).x,p.y-world.signals.at(-1).y)<world.signals.at(-1).radius)')
+        if out:assert 'вне досягаемости' in pg.locator('#message').inner_text()
+        pg.click('#pause')
+        pg.mouse.click(x,y)
+        assert pg.evaluate('world.signals.length')==1
+        pg.click('#pause')
+        pg.click('#clear')
+        pg.evaluate('$("message").classList.remove("show")')
+        pg.click('#attract')
+        ownPoint=pg.evaluate('({x:own()[0].x/world.W,y:own()[0].y/world.H})')
+        pg.mouse.click(box['x']+box['width']*ownPoint['x'],box['y']+box['height']*ownPoint['y'])
+        assert pg.evaluate('world.signals.length===1&&world.signals[0].type===0&&world.signals[0].radius===650')
+        assert not pg.locator('#message').evaluate("e=>e.classList.contains('show')")
+        pg.click('#clear')
         pg.keyboard.press('t')
         assert pg.locator('#inspect').get_attribute('aria-pressed')=='true'
         pg.click('#pause')

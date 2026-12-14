@@ -52,6 +52,9 @@ function createOrganismWorld(seed=42,options={}){
  const lights=[{x:500,y:420,r:480},{x:2050,y:1250,r:520},{x:1650,y:280,r:300},{x:1300,y:900,r:240}];
  // A colony is a population of separate living organisms, not the anatomy of one.
  const collective={active:false,enteredAt:null,supercolony:false,stable:0,establishedAt:null,lastSample:0};
+ // Communication links connect only living, separate organisms. They are
+ // sampled twice a second, not simulated as internal cells or particles.
+ const coordination={lastSample:0,links:[],groups:[],waves:[],impulses:0,transfers:0,shared:0,spent:0};
  const COLONY_RULES=Object.freeze({reserve:8,minMembers:6,groupRadius:260,separation:600,hold:30});
  const ownMembers=()=>organisms.filter(c=>c.team===1&&c.m>=4);
  const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,signal:0,solarGrowth:0,evolutions:0,ownEvolutions:0,autoBirths:0};
@@ -62,14 +65,102 @@ function createOrganismWorld(seed=42,options={}){
  function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
   if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
   traits=balanceDiet(traits.slice());
-  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],practice:[0,0,0,0,0,0,0],intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
+  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],practice:[0,0,0,0,0,0,0],neural:0,networkExperience:0,pulseUntil:0,relay:[0,0,0],alarm:0,intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
   confine(c);organisms.push(c);lineages.set(c.id,{id:c.id,parent:0,founder:c.id,team,generation:0,born:time,dead:null,stage});
   if(team===1&&playerId===null)playerId=c.id;
   return c;
  }
  const player=()=>organisms.find(c=>c.id===playerId&&c.m>=4)||(collective.active?ownMembers().reduce((a,c)=>!a||c.m>a.m?c:a,null):null);
  function canEnterCollective(){const members=ownMembers();return !collective.active&&!!player()&&members.length>=2&&members.some(c=>c.stage>=1)}
- function enterCollective(){if(!canEnterCollective())return false;collective.active=true;collective.enteredAt=time;collective.lastSample=time;return true}
+ function enterCollective(){if(!canEnterCollective())return false;collective.active=true;collective.enteredAt=time;collective.lastSample=time;coordination.lastSample=time;return true}
+ function canPulse(){return collective.active&&ownMembers().some(c=>c.stage>=2)}
+ function pulse(x,y){
+  if(!canPulse()||!Number.isFinite(x)||!Number.isFinite(y))return false;
+  const candidates=ownMembers().filter(c=>c.stage>=2&&dist(c,{x,y})<=180&&c.pulseUntil<=time&&c.energy>=Math.max(3,c.m*.025)+c.m*.40);
+  candidates.sort((a,b)=>dist(a,{x,y})-dist(b,{x,y})||a.id-b.id);
+  const c=candidates[0];if(!c)return false;
+  const cost=Math.max(3,c.m*.025);c.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost;
+  c.neural=clamp(c.neural+.16,0,1);c.pulseUntil=time+3;coordination.impulses++;
+  coordination.waves.push({id:c.id,x:c.x,y:c.y,born:time,until:time+3,received:[c.id]});
+  if(coordination.waves.length>8)coordination.waves.shift();
+  return true;
+ }
+ function updateCoordination(){
+  if(!collective.active||time-coordination.lastSample<.5)return;
+  const dt=time-coordination.lastSample;coordination.lastSample=time;
+  const members=ownMembers(),byId=new Map(members.map(c=>[c.id,c])),adj=new Map(members.map(c=>[c.id,[]]));
+  const links=[];for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++){
+   const a=members[i],b=members[j];
+   if(dist(a,b)>Math.min(260,r(a)+r(b)+100))continue;
+   adj.get(a.id).push(b);adj.get(b.id).push(a);links.push([a.id,b.id]);
+  }
+  // An impulse travels one physical link per sample, cannot jump territory,
+  // and expires. Every receiving organism pays for electrical activity.
+  coordination.waves=coordination.waves.filter(w=>w.until>time);
+  const activated=new Set();
+  for(const wave of coordination.waves){
+   const seen=new Set(wave.received),next=[];
+   for(const id of wave.received)for(const c of adj.get(id)||[]){
+    if(seen.has(c.id))continue;seen.add(c.id);
+    const cost=Math.max(.15,c.m*.002);
+    if(c.energy<cost+c.m*.20)continue;
+    c.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost;
+    c.pulseUntil=Math.max(c.pulseUntil,time+2);next.push(c.id);activated.add(c.id);
+   }
+   wave.received.push(...next);
+  }
+  const pending=new Set(members),groups=[];
+  while(pending.size){
+   const root=pending.values().next().value,group=[root];pending.delete(root);
+   for(let i=0;i<group.length;i++)for(const c of adj.get(group[i].id))if(pending.delete(c))group.push(c);
+   for(const c of group){
+    const connected=adj.get(c.id).length>0;
+    c.networkExperience=clamp(c.networkExperience+dt*(connected?.035:-.02),0,1);
+    c.neural=Math.max(0,c.neural-dt*.002);
+   }
+   // The centre is acquired through repeated stimulation of a mature body.
+   // Isolated bodies never become a remote-control hub.
+   const hubs=group.filter(c=>c.stage>=2&&c.neural>=.25&&c.energy>=c.m*.45&&adj.get(c.id).length>=2).sort((a,b)=>b.neural-a.neural||a.id-b.id);
+   const hub=hubs[0]||null,distributed=!hub&&group.length>=2&&group.some(c=>c.networkExperience>.20);
+   const mode=hub?'central':distributed?'distributed':'decentralized';
+   const senders=new Map(group.map(c=>[c.id,{chemical:c.chemical.slice(),alarm:c.alarm,ratio:c.energy/c.m}]));
+   // Signals reach an adjacent body through its own neighbors; a central
+   // centre integrates the local observations and relays the result.
+   // This is a physiological response, never a commanded destination.
+   let integrated=[0,0,0],danger=0;
+   if(hub){
+    for(const c of group){const p=senders.get(c.id);for(let i=0;i<3;i++)integrated[i]=Math.max(integrated[i],p.chemical[i]);danger=Math.max(danger,p.alarm)}
+    const cost=dt*(.15+.04*(group.length-1));
+    if(hub.energy>=cost){hub.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost}
+   }
+   for(const c of group){
+    const neighbors=adj.get(c.id);let values=[0,0,0],alert=0;
+    if(hub){values=integrated;alert=danger}
+    else if(distributed){for(const n of neighbors){const p=senders.get(n.id);for(let i=0;i<3;i++)values[i]=Math.max(values[i],p.chemical[i]);alert=Math.max(alert,p.alarm)}}
+    const strength=hub?.32:distributed?.20*c.networkExperience:0;
+    for(let i=0;i<3;i++)c.relay[i]=clamp(values[i]*strength,0,.32);
+    c.relay[1]=Math.max(c.relay[1],alert*strength);
+    if(c.pulseUntil>time)c.relay[1]=Math.max(c.relay[1],.75);
+   }
+   // Distributed organisms share a small surplus with hungry neighbors.
+   // No energy is created; one central failure cannot disable these links.
+   if(distributed)for(const a of group)for(const b of adj.get(a.id)){
+    if(a.id>=b.id)continue;
+    const donor=a.energy/a.m>b.energy/b.m?a:b,receiver=donor===a?b:a;
+    if(donor.energy<donor.m*1.65||receiver.energy>receiver.m*.95)continue;
+    const amount=Math.max(0,Math.min(dt*.65,donor.energy-donor.m*1.65,receiver.m*.95-receiver.energy));
+    if(amount>0){donor.energy-=amount;receiver.energy+=amount;coordination.shared+=amount;coordination.transfers++}
+   }
+   groups.push({ids:group.map(c=>c.id),mode,hub:hub?.id??null});
+  }
+  coordination.links=links;coordination.groups=groups;
+ }
+ function coordinationStatus(){
+  const counts={decentralized:0,distributed:0,central:0};for(const g of coordination.groups)counts[g.mode]+=g.ids.length;
+  const order=['central','distributed','decentralized'].sort((a,b)=>counts[b]-counts[a]);
+  const mode=counts[order[0]]?order[0]:'decentralized';
+  return {mode,counts,groups:coordination.groups,links:coordination.links,impulses:coordination.impulses,transfers:coordination.transfers,shared:coordination.shared,spent:coordination.spent};
+ }
  function colonyStatus(){
   const members=ownMembers(),groups=[],remaining=new Set(members);
   let mass=0,energy=0,highest=0;const traits=Array(7).fill(0);
@@ -138,7 +229,7 @@ function createOrganismWorld(seed=42,options={}){
   c.m=m;c.energy=energy;c.x-=Math.cos(angle)*d;c.y-=Math.sin(angle)*d;confine(c);
   n.adultStage=c.adultStage;c.cd=n.cd=10;c.evolutionTime=n.evolutionTime=0;c.growth=0;n.parent=c.id;n.founder=c.founder;n.founders=c.founders.slice();n.generation=c.generation+1;
   for(const key of ['adapt','roles','tissue','niche','experience'])n[key]=c[key].slice();
-  n.practice=c.practice.map(v=>v*.65);
+  n.practice=c.practice.map(v=>v*.65);n.neural=c.neural*.45;n.networkExperience=c.networkExperience*.65;
   const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
   n.traits=balanceDiet(n.traits.map((v,i)=>v*.8+n.genome[i]*.2));n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
   Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});
@@ -151,6 +242,7 @@ function createOrganismWorld(seed=42,options={}){
   const m=a.m+b.m,wa=a.m/m,wb=b.m/m;
   for(const key of ['x','y','vx','vy'])a[key]=a[key]*wa+b[key]*wb;
   for(const key of ['traits','adapt','roles','niche','experience','genome','tissue','chemical','practice'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
+  a.neural=a.neural*wa+b.neural*wb;a.networkExperience=a.networkExperience*wa+b.networkExperience*wb;
   a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.m=m;a.energy+=b.energy;a.adultStage=Math.max(a.adultStage,b.adultStage);a.cd=5;a.evolutionTime=0;confine(a);
   a.founders=[...new Set([...a.founders,...b.founders])];a.generation=Math.max(a.generation,b.generation);
   Object.assign(lineages.get(a.id),{founders:a.founders.slice(),generation:a.generation});
@@ -240,6 +332,7 @@ function createOrganismWorld(seed=42,options={}){
    let ax=0,ay=0,threat=c.damage;const steer=(x,y,k)=>{const dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
    const local=[0,0,0];let sx=0,sy=0;
    if(c.team===1)for(const q of signals){const d=dist(c,q);if(d>=q.radius)continue;const w=q.life/18*(1-d/q.radius);if(q.type>=2){if(c.stage>=1)local[q.type-2]+=w}else if(d>2){const k=(q.type===0?2.3:-2.7)*w;sx+=(q.x-c.x)/d*k;sy+=(q.y-c.y)/d*k}}
+   if(collective.active&&c.team===1){for(let i=0;i<3;i++)local[i]=Math.max(local[i],c.relay[i]);if(c.pulseUntil>time)local[1]=Math.max(local[1],.75)}
    for(let i=0;i<3;i++)c.chemical[i]+=(clamp(local[i],0,1)-c.chemical[i])*chemicalK;
    const light=illumination(c);
    if(c===core&&input.target)steer(input.target.x,input.target.y,1.8);
@@ -258,6 +351,7 @@ function createOrganismWorld(seed=42,options={}){
     if(c.traits[0]>.28){const l=lights.reduce((a,b)=>dist(c,a)/a.r<dist(c,b)/b.r?a:b);steer(l.x,l.y,c.traits[0]*(.8+1.6*light)*(1-.6*c.chemical[0]))}
    }
    if(c!==core||!input.target){ax+=sx;ay+=sy}
+   c.alarm=threat;
    const speed=100*(1-.55*c.resting-.22*c.niche[0])*(1-.45*c.chemical[1])*(1-.38*c.traits[2])*(1+.35*c.adapt[1]-.22*c.roles[0]-.18*c.tissue[0]-.12*c.tissue[1])/Math.pow(c.m/22,.22);
    const norm=Math.max(1,Math.hypot(ax,ay));c.vx+=(ax/norm*speed-c.vx)*smooth;c.vy+=(ay/norm*speed-c.vy)*smooth;
    const movement=Math.hypot(c.vx,c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
@@ -302,7 +396,7 @@ function createOrganismWorld(seed=42,options={}){
   }
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
   if(options.renew!==false){const rate=Math.min(65,Math.max(0,(Math.min(900,600+organisms.length*2)-food.length)*.17));for(let n=rate*dt;n>0;n--)if(rand()<Math.min(1,n))renew()}
-  updateCollective();
+  updateCollective();updateCoordination();
   if(time>=nextCensus){history.push({time,populations:census()});if(history.length>300)history.shift();nextCensus=time+5}
  }
  if(!options.empty){
@@ -318,7 +412,7 @@ function createOrganismWorld(seed=42,options={}){
  }
  // cells is a read-only compatibility alias for the existing cell-effect renderer.
  // It is the same array of independent bodies, not an internal simulation.
- return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
+ return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
 }
 const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
 })(typeof window==="undefined"?globalThis:window);

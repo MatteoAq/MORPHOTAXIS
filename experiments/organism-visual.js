@@ -1,48 +1,83 @@
-/* Constant-complexity anatomy: a single silhouette plus functional motifs.
- * No per-cell or per-tissue geometry survives a stage transition. */
-function visualOrganism(c,t){
- if(c.stage===0){visualCell(c,t);return}
- const r=world.r(c),v=c.traits,n=c.niche,ownBody=c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t);
- const hue=visualPalette({traits:morph.v}),detail=visualDetail(scale,ownBody,visualDensity);
- const color=(l,a=1)=>'hsla('+hue+',46%,'+l+'%,'+a+')';
- const stage=c.stage,elong=[1,1.10,1.25,1.38][stage]+v[1]*.12-v[0]*.05,width=1/elong;
- ctx.save();ctx.translate(c.x,c.y);ctx.rotate(morph.heading);
- const points=Array.from({length:24},(_,i)=>{const a=i*Math.PI/12,front=Math.cos(a),side=Math.sin(a);
-  const lobes=stage===1?.095*Math.cos(a*3+c.phase):stage===2?.055*Math.cos(a*4):.04*Math.cos(a*6);
-  const f=1+lobes+.10*v[0]*Math.cos(a*2)+.10*v[1]*Math.max(0,front)-.06*n[0]*Math.abs(side);
-  return [r*elong*front*f,r*width*side*f]});
- function body(f=1){ctx.beginPath();const last=points[23],first=points[0];ctx.moveTo((last[0]+first[0])*f/2,(last[1]+first[1])*f/2);for(let i=0;i<24;i++){const a=points[i],b=points[(i+1)%24];ctx.quadraticCurveTo(a[0]*f,a[1]*f,(a[0]+b[0])*f/2,(a[1]+b[1])*f/2)}ctx.closePath()}
- if(scale<8){ctx.beginPath();ctx.ellipse(0,0,r*elong,r*width,0,0,Math.PI*2);ctx.fillStyle=color(28);ctx.fill();ctx.strokeStyle=color(61);ctx.lineWidth=1/zoom;ctx.stroke();ctx.restore();return}
- // Paired locomotor lobes belong to the same body, not additional colliders.
- if(stage>=2&&detail>.06){
-  ctx.fillStyle=color(30,.88);ctx.strokeStyle=color(58,.85);ctx.lineWidth=Math.max(.7/zoom,r*.018);
-  const sweep=Math.sin(t*5+c.phase)*r*.07;
-  for(const sign of [-1,1]){ctx.beginPath();ctx.moveTo(-r*.64,sign*r*.25);ctx.quadraticCurveTo(-r*.85,sign*(r*.94+sweep),-r*.19,sign*r*.86);ctx.quadraticCurveTo(r*.07,sign*r*.57,r*.02,sign*r*.34);ctx.closePath();ctx.fill();ctx.stroke()}
-  if(stage===3){ctx.beginPath();ctx.moveTo(-r*1.03,-r*.15);ctx.quadraticCurveTo(-r*1.52,-r*.42,-r*1.39,0);ctx.quadraticCurveTo(-r*1.52,r*.42,-r*1.03,r*.15);ctx.closePath();ctx.fill();ctx.stroke()}
- }
- body();const grad=ctx.createRadialGradient(-r*.25,-r*.3,r*.06,0,0,r*1.35);grad.addColorStop(0,color(39));grad.addColorStop(.64,color(23));grad.addColorStop(1,color(12));ctx.fillStyle=grad;ctx.fill();ctx.strokeStyle=ownBody?'#c3efcf':color(62);ctx.lineWidth=Math.max(1/zoom,r*.025);ctx.stroke();
- if(detail>.04){
-  ctx.save();body();ctx.clip();
-  const roleColors=['#a1ce71','#85b9da','#e79a76','#d6cb91'],roles=c.tissue;
-  // Four bounded zones become increasingly specialized; anatomy is drawn as
-  // continuous bands/cavities, never as repeated predecessor units.
-  if(stage===1){
-   ctx.fillStyle=color(46,.6);ctx.beginPath();ctx.ellipse(-r*.11,0,r*.47,r*.34,0,0,Math.PI*2);ctx.fill();
-   ctx.strokeStyle=color(74,.4);ctx.lineWidth=r*.045;ctx.stroke();
-  }else{
-   ctx.fillStyle=color(45,.55);ctx.beginPath();ctx.ellipse(-r*.15,0,r*.69,r*.33,0,0,Math.PI*2);ctx.fill();
-   ctx.strokeStyle=color(72,.37);ctx.lineWidth=r*.032;ctx.stroke();
-   ctx.beginPath();ctx.moveTo(-r*.82,0);ctx.bezierCurveTo(-r*.4,-r*.18,r*.16,r*.16,r*.91,0);ctx.strokeStyle='#bdded46b';ctx.lineWidth=r*.042;ctx.stroke();
+/* One procedural body per creature. Cached body art is built from vectors in
+ * local coordinates, never from simulated cell/tissue members. */
+const organismArt=new Map();let organismArtWorld=null,organismArtSweep=-Infinity,organismArtPixels=0;
+const organismUnit=Array.from({length:32},(_,i)=>{const a=i*Math.PI/16;return [a,Math.cos(a),Math.sin(a)]});
+function organismShape(c,v,n){
+ const [photo,hunt,armor]=v,stage=c.stage,elong=1+.025*stage+.16*hunt-.09*photo,width=1/elong,phase=c.phase;
+ const points=organismUnit.map(([a,x,y])=>{
+  const lobes=(stage===1?.085:stage===2?.045:.025)*Math.cos(3*a+phase)+.065*armor*Math.cos(6*a+phase);
+  const front=.17*hunt*Math.max(0,x)**3-.13*hunt*Math.max(0,-x)**2;
+  const f=1+lobes+front+.12*photo*Math.cos(2*a+phase*.28)-.045*n[0]*Math.cos(8*a);
+  return [x*elong*f,y*width*f];
+ });
+ return {points,elong,width};
+}
+function organismMembrane(b,points,r,f=1){
+ b.beginPath();const last=points.at(-1),first=points[0],k=r*f;b.moveTo((last[0]+first[0])*k/2,(last[1]+first[1])*k/2);
+ for(let i=0;i<points.length;i++){const a=points[i],q=points[(i+1)%points.length];b.quadraticCurveTo(a[0]*k,a[1]*k,(a[0]+q[0])*k/2,(a[1]+q[1])*k/2)}b.closePath();
+}
+function paintOrganism(b,c,r,v,n,shape,detail,own,inspect,z,t){
+ const [photo,hunt,armor]=v,stage=c.stage,{points,elong,width}=shape,hue=visualPalette({traits:v}),color=(l,a=1,s=43)=>'hsla('+hue+','+s+'%,'+l+'%,'+a+')';
+ const body=f=>organismMembrane(b,points,r,f),ell=(x,y,rx,ry,angle=0)=>{b.beginPath();b.ellipse(x*r,y*r,rx*r,ry*r,angle,0,Math.PI*2)},line=Math.max(.65/z,r*.017);
+ // The external anatomy varies with acquired feeding and movement traits.
+ if(stage>=2&&detail>.035){
+  const spread=.56+.25*(1-photo)+.10*n[0],sweep=Math.sin(t*5+c.phase)*.055;
+  const count=stage===3&&hunt>.32?2:1;
+  for(const sign of [-1,1])for(let i=0;i<count;i++){
+   const x=-.36+i*.55;b.beginPath();b.moveTo((x-.27)*r,sign*.40*r);b.bezierCurveTo((x-.53)*r,sign*(spread+sweep)*r,(x-.24)*r,sign*(spread+.25)*r,(x+.03)*r,sign*.43*r);b.closePath();b.fillStyle=color(29,.9);b.fill();b.lineWidth=line;b.strokeStyle=color(60,.72);b.stroke();
   }
-  for(let i=0;i<4;i++){const side=i%2?1:-1,x=(i<2?-.40:.38)*r,y=side*r*.30,amount=.12+.34*roles[i];ctx.fillStyle=rgba(roleColors[i],(tissueView&&ownBody?.66:.18)+roles[i]*.32);ctx.beginPath();ctx.ellipse(x,y,r*(.24+amount*.48),r*(.09+amount*.21),side*.27,0,Math.PI*2);ctx.fill()}
-  if(stage===3){ctx.strokeStyle=color(80,.65);ctx.lineWidth=r*.035;ctx.beginPath();ctx.arc(r*.57,0,r*.2,-1.2,1.2);ctx.stroke()}
-  ctx.restore();
+  if(stage===3&&hunt>photo){b.beginPath();b.moveTo(-r*.76,-r*.10);b.quadraticCurveTo(-r*1.35,-r*.33,-r*1.22,0);b.quadraticCurveTo(-r*1.35,r*.33,-r*.76,r*.10);b.closePath();b.fillStyle=color(29);b.fill();b.stroke()}
  }
- if(v[1]>.22){ctx.fillStyle='#bd876ab0';ctx.beginPath();ctx.moveTo(r*elong*.87,-r*.18);ctx.quadraticCurveTo(r*elong*1.16,-r*.27,r*elong*1.08,-r*.05);ctx.lineTo(r*elong*.94,0);ctx.lineTo(r*elong*1.08,r*.05);ctx.quadraticCurveTo(r*elong*1.16,r*.27,r*elong*.87,r*.18);ctx.closePath();ctx.fill()}
- if(v[2]>.16&&detail>.1){body(.94);ctx.strokeStyle='#9dcde49c';ctx.lineWidth=r*.035;ctx.stroke()}
- if(c.damage>.1||c.chemical[1]>.08){body(1.035);ctx.strokeStyle=c.damage>.1?rgba('#f0a58c',Math.min(1,c.damage*.85)):rgba('#85b9da',c.chemical[1]);ctx.lineWidth=2/zoom;ctx.stroke()}
+ body(1);const g=b.createRadialGradient(-r*.31,-r*.37,r*.035,0,0,r*1.23);g.addColorStop(0,color(46));g.addColorStop(.52,color(27));g.addColorStop(1,color(12));b.fillStyle=g;b.fill();b.lineWidth=own?Math.max(1.4/z,r*.022):line;b.strokeStyle=own?'#c3efcf':color(62,.88);b.stroke();
+ if(detail>.035){
+  b.save();body(.98);b.clip();
+  body(.89);b.strokeStyle=color(72,.22+.18*armor);b.lineWidth=r*.023;b.stroke();
+  // Continuous cavity, not a row of previous-stage units.
+  const cavity=stage===1?.43:.63;
+  ell(-.12,0,cavity,.25+.07*photo,-.10*photo);const inner=b.createRadialGradient(-r*.24,-r*.12,0,-r*.10,0,r*.67);inner.addColorStop(0,color(57,.48));inner.addColorStop(1,color(13,.18));b.fillStyle=inner;b.fill();b.strokeStyle=color(74,.30);b.lineWidth=r*.018;b.stroke();
+  if(stage>=2){b.strokeStyle=color(78,.42);b.lineCap='round';b.lineWidth=r*.025;b.beginPath();b.moveTo(-r*.75,0);b.bezierCurveTo(-r*.33,-r*.17,r*.15,r*.15,r*.73,0);b.stroke();
+   for(const sign of [-1,1]){b.beginPath();b.moveTo(-r*.28,0);b.quadraticCurveTo(-r*.31,sign*r*.22,-r*.52,sign*r*.37);b.moveTo(r*.21,0);b.quadraticCurveTo(r*.26,sign*r*.17,r*.48,sign*r*.34);b.strokeStyle=color(79,.23);b.lineWidth=r*.014;b.stroke()}
+  }
+  const f=c.tissue;
+  // Four spatial functions stay distinct and their relative size follows physiology.
+  for(let i=0;i<4;i++){
+   const strength=f[i],sign=i%2?1:-1,x=i<2?-.37:.37,y=sign*(.30+.055*photo),size=.14+.16*strength;
+   ell(x,y,size+.08,.065+.08*strength,sign*.35);b.fillStyle=rgba(['#93d28d','#84c9d7','#e7a17b','#ded394'][i],(inspect?.55:.18)+.30*strength);b.fill();b.strokeStyle=rgba(['#c8f4a8','#a7dced','#f6be9e','#f2e7ac'][i],(inspect?.60:.15)+strength*.25);b.lineWidth=r*.013;b.stroke();
+  }
+  if(stage===3){
+   // A bounded differentiated sensory structure and a polarized feeding cavity.
+   ell(.59,0,.13+.06*hunt,.15,0);b.fillStyle=color(15,.8);b.fill();b.strokeStyle=color(77,.53);b.lineWidth=r*.02;b.stroke();
+   ell(.62,-.045,.038,.045);b.fillStyle=color(84,.86);b.fill();
+  }
+  if(armor>.18){b.beginPath();for(let i=0;i<6;i++){let a=i*Math.PI/3+c.phase;const x=Math.cos(a),y=Math.sin(a);b.moveTo(x*r*.89,y*r*.89);b.lineTo(x*r*.76-y*r*.07,y*r*.76+x*r*.07)}b.strokeStyle='#a1ceda99';b.lineWidth=r*.027;b.stroke()}
+  b.restore();
+ }
+ if(hunt>.22){const l=.07+.17*hunt,front=elong*.82;b.beginPath();b.moveTo(r*front,-r*.17);b.quadraticCurveTo(r*(front+l),-r*.25,r*(front+l),-r*.045);b.lineTo(r*(front-.035),0);b.lineTo(r*(front+l),r*.045);b.quadraticCurveTo(r*(front+l),r*.25,r*front,r*.17);b.closePath();b.fillStyle='#bd876ac0';b.fill();b.strokeStyle='#f0b59b80';b.lineWidth=line;b.stroke()}
+}
+function visualOrganism(c,t){
+ if(organismArtWorld!==world){organismArtWorld=world;organismArt.clear();organismArtPixels=0;organismArtSweep=-Infinity}
+ if(t-organismArtSweep>1){organismArtSweep=t;for(const [id,q] of organismArt)if(t-q.seen>1.5){organismArtPixels-=q.size*q.size;organismArt.delete(id)}}
+ if(c.stage===0){visualCell(c,t);return}
+ const r=world.r(c),v=c.traits,n=c.niche,own=c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity),shape=organismShape(c,morph.v,morph.n);
+ ctx.save();ctx.translate(c.x,c.y);ctx.rotate(morph.heading);
+ if(scale<8){ctx.beginPath();ctx.ellipse(0,0,r*shape.elong,r*shape.width,0,0,Math.PI*2);ctx.fillStyle='hsl('+visualPalette(c)+',40%,28%)';ctx.fill();ctx.strokeStyle='hsl('+visualPalette(c)+',40%,61%)';ctx.lineWidth=1/zoom;ctx.stroke();ctx.restore();return}
+ const px=Math.ceil(zoom*view.dpr*16)/16,size=Math.ceil(r*3.1*px/16)*16,inspect=own&&tissueView;
+ let art=organismArt.get(c.id);const budget=10000000;
+ if(own||size>768||organismArtPixels-(art?art.size*art.size:0)+size*size>budget){paintOrganism(ctx,c,r,morph.v,morph.n,shape,detail,own,inspect,zoom,t)}
+ else{
+  const changed=!art||art.stage!==c.stage||art.size!==size||Math.abs(art.px-px)>.0001||Math.abs(art.r-r)*zoom>.9||Math.abs(art.detail-detail)>.08||morph.v.some((v,i)=>Math.abs(v-art.v[i])>.035)||morph.n.some((v,i)=>Math.abs(v-art.n[i])>.07)||c.tissue.some((v,i)=>Math.abs(v-art.functions[i])>.075)||t>=art.due;
+  if(changed){const fresh=!art;if(fresh){const canvas=document.createElement('canvas');art={canvas,bc:canvas.getContext('2d')};organismArt.set(c.id,art)}
+   if(art.size!==size){organismArtPixels+=size*size-(art.size||0)**2;art.canvas.width=art.canvas.height=size}
+   const bc=art.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);paintOrganism(bc,c,r,morph.v,morph.n,shape,detail,false,false,zoom,t);
+   Object.assign(art,{size,px,r,detail,stage:c.stage,v:morph.v.slice(),n:morph.n.slice(),functions:c.tissue.slice(),due:t+(fresh?.22+.45*(c.id%23)/23:.62)})
+  }
+  art.seen=t;const d=art.size/art.px;ctx.drawImage(art.canvas,-d/2,-d/2,d,d);
+ }
+ if(c.damage>.1||c.chemical[1]>.08){organismMembrane(ctx,shape.points,r,1.035);ctx.strokeStyle=c.damage>.1?rgba('#f0a58c',Math.min(1,c.damage*.85)):rgba('#85b9da',c.chemical[1]);ctx.lineWidth=2/zoom;ctx.stroke()}
+ if(own){
+  // Readable reserve curve follows the actual elongated body, not a huge circle.
+  const reserve=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),rx=r*shape.elong*1.17+3/zoom,ry=r*shape.width*1.17+3/zoom,start=-Math.PI*.83,end=start+Math.PI*1.30;
+  ctx.strokeStyle='#bdeede40';ctx.lineWidth=1.3/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,end);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,start+(end-start)*reserve);ctx.stroke();
+ }
  ctx.restore();
- if(ownBody){
-  const rr=r*elong+5/zoom,energy=Math.max(0,Math.min(1,c.energy/(c.m*2.7)));ctx.save();ctx.translate(c.x,c.y);ctx.strokeStyle='#bdeede40';ctx.lineWidth=1.4/zoom;ctx.beginPath();ctx.arc(0,0,rr,-Math.PI/2,Math.PI*1.5);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,rr,-Math.PI/2,-Math.PI/2+energy*Math.PI*2);ctx.stroke();ctx.restore();
- }
 }

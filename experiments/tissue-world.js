@@ -135,7 +135,7 @@ function createOrganPhysiology(patches,edges,organs,enabled=true){
   }
   for(const p of patches)if(p.mass>0&&due[p.id]){apply(p,targets(p),dt,kStep);stats.localUpdates++}
  }
- return {rebuild,step,stats};
+ return {rebuild,step,stats,resetSlot(id){pending[id]=0}};
 }
 // A mechanical region shares its internal constraint cadence. External contacts
 // and all edges that join different regions remain at the normal physics rate.
@@ -185,6 +185,9 @@ function createOrganMechanics(patches,edges,organs,enabled=true){
 function createTissueWorld(model,environment={}){
  const W=environment.W||2600,H=environment.H||1800;
  const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[...p.traits,0,0,0,0]).slice(),intake:(p.intake||[0,0,0]).slice(),adapt:(p.adapt||[0,0,0,0]).slice(),roles:(p.roles||[0,0,0]).slice(),resting:0,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
+ // Slot IDs index physics arrays; lineage IDs never recycle.
+ for(const p of patches)p.lineageId=p.lineageId??p.id;
+ let nextLineageId=patches.reduce((n,p)=>Math.max(n,p.lineageId+1),0),slotRevision=0;
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
  const food=(environment.food||[]).map(p=>({...p}));
@@ -220,7 +223,7 @@ function createTissueWorld(model,environment={}){
  }
  const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0,predationWaste:0,predationEnergy:0};
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
- const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
+ const growthStats={births:0,ownBirths:0,blocked:0,recycled:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0,resting:0,ownResting:0};
  const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0,contactRebuilds:0,contactReuse:0,contactCandidates:0};
  let contactCache=null;const contactShapes=[];
@@ -270,7 +273,7 @@ function createTissueWorld(model,environment={}){
  function differentiate(dt){organPhysiology.step(dt)}
  function transport(dt){organTransport.step(dt)}
  // Budding is paid entirely by existing mass and energy. Members are historical provenance.
- function bud(p){
+ function bud(p,slot=patches.length){
   const fraction=.36,childMass=p.mass*fraction,parentMass=p.mass-childMass;
   const degree=edges.reduce((n,e)=>n+((e.a===p.id&&patches[e.b].mass>0)||(e.b===p.id&&patches[e.a].mass>0)?1:0),0);
   if(degree>=3)return false;
@@ -289,13 +292,13 @@ function createTissueWorld(model,environment={}){
   }
   if(!best)return false;
   const energy=p.energy*fraction,count=p.count*fraction,ratio=clamp(p.rx/Math.max(1,p.ry),1,4.2);
-  const child={...p,id:patches.length,parent:p.id,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
+  const child={...p,id:slot,lineageId:nextLineageId++,parent:p.id,parentLineage:p.lineageId,members:[],mass:childMass,energy,count,x:best.x,y:best.y,angle:best.a,initialMass:childMass,initialRx:rc*Math.sqrt(Math.min(1.8,ratio)),initialRy:rc/Math.sqrt(Math.min(1.8,ratio)),generation:(p.generation||0)+1,growth:0,born:time,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0,resting:0};
   for(const key of ['traits','tissue','chemical','relay','genome','niche','experience','adapt','roles','founders'])if(Array.isArray(p[key]))child[key]=p[key].slice();
   // Preserve the cellular inheritance rule at tissue births. Mutation is
   // reproducible for a lineage and does not depend on rendering or frame rate.
   const expressed=[...p.traits,...p.niche];
   child.genome=p.genome.map((v,i)=>{
-   let h=Math.imul(child.id+1,0x9e3779b1)^Math.imul(child.generation+1,0x85ebca6b)^Math.imul(i+1,0xc2b2ae35);
+   let h=Math.imul(child.lineageId+1,0x9e3779b1)^Math.imul(child.generation+1,0x85ebca6b)^Math.imul(i+1,0xc2b2ae35);
    h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);h=(h^(h>>>16))>>>0;
    return clamp(v*.6+expressed[i]*.4+(h/4294967296-.5)*.045,0,1);
   });
@@ -305,18 +308,36 @@ function createTissueWorld(model,environment={}){
   child.adapt=p.adapt.map(v=>v*.65);
   if(p.intake){child.intake=p.intake.map(v=>v*fraction);p.intake=p.intake.map(v=>v*(1-fraction))}
   p.mass=parentMass;p.energy-=energy;p.count-=count;p.initialMass=parentMass;p.initialRx=rp*Math.sqrt(ratio);p.initialRy=rp/Math.sqrt(ratio);p.rx=p.initialRx;p.ry=p.initialRy;p.growth=0;
-  child.rx=child.initialRx;child.ry=child.initialRy;patches.push(child);
+  child.rx=child.initialRx;child.ry=child.initialRy;
+  if(slot===patches.length)patches.push(child);
+  else{
+   // Flush live transport before changing the meaning of an index.
+   // Edges belonging to the former occupant cannot be inherited.
+   for(let i=edges.length-1;i>=0;i--)if(edges[i].a===slot||edges[i].b===slot)edges.splice(i,1);
+   organTransport.rebuild();
+   patches[slot]=child;forageTargets[slot]=null;forageNext[slot]=0;directSignals[slot]=[0,0];
+   contactShapes[slot]=null;contactCache=null;organPhysiology.resetSlot(slot);
+   slotRevision++;growthStats.recycled++;
+  }
   for(const e of edges)if(e.a===p.id||e.b===p.id){const a=patches[e.a],b=patches[e.b];e.rest=Math.max(1,distance(a,b)/(radius(a)+radius(b))*2)}
   edges.push({a:p.id,b:child.id,rest:length,flow:0,count:1,conductance:1+3*p.tissue[1]});growthStats.births++;if(p.team===1)growthStats.ownBirths++;return true;
  }
  function growNetwork(){
-  if(patches.length>=MAX_PATCHES)return;
-  const n=patches.length;
-  for(let i=0;i<n&&patches.length<MAX_PATCHES;i++){
-   const p=patches[i];if(p.mass<Math.max(78,p.initialMass*1.28)||p.energy<p.mass*1.60){p.growth=0;continue}
+  const original=patches.slice(),free=[];
+  for(const p of original)if(p.mass<=0&&p.energy===0&&p.count===0)free.push(p.id);
+  if(patches.length>=MAX_PATCHES&&!free.length)return;
+  const revision=slotRevision;
+  for(const p of original){
+   if(p.mass<=0||patches[p.id]!==p)continue;
+   if(patches.length>=MAX_PATCHES&&!free.length)break;
+   if(p.mass<Math.max(78,p.initialMass*1.28)||p.energy<p.mass*1.60){p.growth=0;continue}
    p.growth=(p.growth||0)+.5*(1+.9*p.chemical[2]+.35*p.tissue[3]);
-   if(p.growth>=3){if(!bud(p)){growthStats.blocked++;p.growth=0}}
+   if(p.growth>=3){
+    const reuse=patches.length>=MAX_PATCHES,slot=reuse?free[free.length-1]:patches.length;
+    if(bud(p,slot)){if(reuse)free.pop()}else{growthStats.blocked++;p.growth=0}
+   }
   }
+  if(slotRevision!==revision)updateOrgans();
  }
  // Approximate convex membrane contact using five separating axes. Linked lobes
  // may overlap to form a continuous tissue; unrelated organisms resist overlap.
@@ -555,7 +576,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

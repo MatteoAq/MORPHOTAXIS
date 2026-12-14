@@ -54,7 +54,8 @@ function visualCell(c,t){
  const armor=Math.max(0,Math.min(1,(v[2]-.18)*4))*detail;
  if(armor>.015){bc.strokeStyle=`rgba(157,205,234,${.76*armor})`;bc.lineWidth=r*.055;bc.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+phase;for(let j=-1;j<=1;j++){const aa=a+j*.16,rr=r*shape(aa,Math.cos(aa-heading))*(j===0?1+.08*armor:1.015);j===-1?bc.moveTo(Math.cos(aa)*rr,Math.sin(aa)*rr):bc.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}}bc.stroke()}
  };
- if(ownCell||scale<(visualDensity>=100?6:18)||visualDensity<15)drawBody(ctx);
+ // Reuse the full vector body at readable overview sizes; do not replace its anatomy.
+ if(ownCell||scale<6||visualDensity<15)drawBody(ctx);
  else {
   const distant=scale<18,px=Math.ceil(zoom*view.dpr*8)/8,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
   const period=distant?.32:.10;

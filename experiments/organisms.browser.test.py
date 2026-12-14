@@ -56,6 +56,31 @@ with sync_playwright() as pw:
                 assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,stage,name,b)
             for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
                 assert not intersects(boxes[a],boxes[b]),(width,stage,a,b,boxes)
+        # Slow backdrop and fixed vignette must not change foreground geometry,
+        # input coordinates or canvas resolution. Small time deltas reuse only
+        # the backdrop; a camera move or resize invalidates it immediately.
+        layer_info=pg.evaluate("""()=>{
+          const dimensions=()=>[waterCanvas,cv,vignetteCanvas].map(c=>[c.width,c.height]);
+          const p=core(),x=cam.x,y=cam.y,t=world.time;
+          render(t);const first=lastBackground;
+          render(t+.005);const reused=first===lastBackground;
+          render(t+.05);const refreshed=first!==lastBackground;
+          const second=lastBackground;cam.x+=4/zoom;render(t+.05);
+          const cameraRefresh=second!==lastBackground;
+          cam.x=x;cam.y=y;render(t);updateHUD();
+          return {dimensions:dimensions(),expected:[cv.width,cv.height],reused,refreshed,cameraRefresh,
+                  pointer:document.elementFromPoint(view.w/2,view.h/2)?.id,
+                  own:core()===p};
+        }""")
+        assert all(d==layer_info['expected'] for d in layer_info['dimensions']),layer_info
+        assert layer_info['reused'] and layer_info['refreshed'] and layer_info['cameraRefresh'] and layer_info['own'],layer_info
+        assert layer_info['pointer']=='field',layer_info
+        pg.set_viewport_size({'width':width+10,'height':height+10})
+        pg.wait_for_function('view.w===innerWidth && cv.width===waterCanvas.width && cv.height===vignetteCanvas.height')
+        pg.evaluate('render(world.time);updateHUD()')
+        assert pg.evaluate('waterCanvas.width===cv.width && vignetteCanvas.height===cv.height && lastBackground.world===world')
+        pg.set_viewport_size({'width':width,'height':height})
+        pg.wait_for_function('view.w===innerWidth && view.h===innerHeight')
         pg.click('#pause')
         assert pg.locator('#split').is_disabled()
         pg.click('#pause')

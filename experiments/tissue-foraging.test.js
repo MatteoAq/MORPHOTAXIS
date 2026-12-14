@@ -23,3 +23,22 @@ assert.ok(e.patches[0].x<1290,'existing dietary trait changes preferred directio
 const fresh=make(false,[.1,.1,.1],[{x:1300,y:900,type:1,mass:6}]);run(fresh,60);
 assert.ok(fresh.patches[0].experience[1]>0,'animal nutrients develop predatory experience');
 console.log('PASS autonomous tissue food seeking, dietary preference, light seeking and signal priority',{consumed:a.nutrientStats.consumedMass,searches:a.forageStats.searches,light:c.patches[0].light});
+
+ // A highly photosynthetic patch used to ignore an opposing signal because
+ // the tissue handoff retained relay only, omitting direct perception.
+ function opposing(team=1,signal=null,x=1080){
+  const p=patch([.75,.1,.1]);p.team=team;p.role=0;p.tissue=[.8,.1,.1,0];
+  const w=createTissueWorld({patches:[p],edges:[]},{W:2600,H:1800,food:[{x:1420,y:900,type:1,mass:6}],lights:[{x:1450,y:900,r:250}],autonomousForaging:true});
+  if(signal!==null)w.mark(x,900,signal);
+  run(w,180);return w;
+ }
+ const attracted=opposing(1,0,1080),repelled=opposing(1,1,1480),noSignal=opposing();
+ assert.ok(attracted.patches[0].x<1250,'attraction competes with food and light');
+ assert.ok(repelled.patches[0].x<1250,'repulsion competes with food and light');
+ assert.ok(noSignal.patches[0].x>1400,'unmarked organism seeks light normally');
+ assert.equal(opposing(2,0,1080).patches[0].x,opposing(2).patches[0].x,'foreign organisms do not perceive player signal');
+ assert.equal(opposing(1,0,300).patches[0].x,noSignal.patches[0].x,'finite signal radius');
+ run(attracted,21*60);
+ assert.equal(attracted.signals.length,0);
+ assert.ok(Math.abs(attracted.patches[0].relay[0])<1e-5,'expired stimulus decays');
+ console.log('PASS direct chemical perception under competing light and food stimuli');

@@ -624,7 +624,16 @@ function createTissueWorld(model,environment={}){
     extinctionStats.returnedMass+=residual;
     p.mass=0;p.energy=0;p.count=0;changed=true;
    }
-   if(changed)updateOrgans();
+   // Remove obsolete links now, not only when the slot is reused. Keep
+   // organ transport and mechanical caches synchronized with the live graph.
+   for(let i=edges.length-1;i>=0;i--){
+    const e=edges[i];if(patches[e.a].mass<=0||patches[e.b].mass<=0){edges.splice(i,1);changed=true}
+   }
+   for(const p of patches){
+    if(p.host!==null&&patches[p.host]?.mass<=0)p.host=null;
+    if(p.partner!==null&&patches[p.partner]?.mass<=0){p.partner=null;p.partnerFlow=0}
+   }
+   if(changed){contactCache=null;updateOrgans()}
   }
   differentiate(dt);if(time>=nextOrgans){nextOrgans=time+.5;updateOrgans()}
   if(time>=nextCensus){history.push({time,stage:'tissue',populations:census()});if(history.length>300)history.shift();nextCensus=time+5;}

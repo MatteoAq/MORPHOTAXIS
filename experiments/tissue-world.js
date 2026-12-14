@@ -406,12 +406,12 @@ function createTissueWorld(model,environment={}){
  // candidates once. Distances, hunger, size ratios and avoidance remain per tissue.
  function pursuitFields(){
   if(environment.organPhysics===false||patches.length<24)return pursuitFieldsFine();
-  const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),out=new Map(),teams=new Set(),active=[];
-  for(const p of patches){if(p.mass<=0)continue;p.threat=0;active.push(p);teams.add(p.team);const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p)}
-  if(teams.size<2){physicsStats.uniformSkips+=active.length;return out}
+  const size=220,cols=Math.ceil(W/size)+1,rows=Math.ceil(H/size)+1,grid=new Array(cols*rows),hunters=new Array(cols*rows),out=new Map(),teams=new Set(),active=[];
+  for(const p of patches){if(p.mass<=0)continue;p.threat=0;active.push(p);teams.add(p.team);const k=Math.floor(clamp(p.x,0,W)/size)+Math.floor(clamp(p.y,0,H)/size)*cols;(grid[k]||(grid[k]=[])).push(p);if(p.traits[1]>.55&&p.energy<p.mass*1.15)(hunters[k]||(hunters[k]=[])).push(p)}
+  if(teams.size<2||!hunters.some(Boolean)){physicsStats.uniformSkips+=active.length;return out}
   const regions=new Array(cols*rows);
-  for(const p of active){const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size),key=cx+cy*cols;let region=regions[key];if(!region){region=new Map();regions[key]=region}let candidates=region.get(p.team);
-   if(!candidates){candidates=[];for(let j=Math.max(0,cy-1);j<=Math.min(rows-1,cy+1);j++)for(let i=Math.max(0,cx-1);i<=Math.min(cols-1,cx+1);i++)for(const q of grid[i+j*cols]||[])if(q.team!==p.team)candidates.push(q);region.set(p.team,candidates);physicsStats.regionQueries++;physicsStats.candidates+=candidates.length}
+  for(const p of active){const cx=Math.floor(clamp(p.x,0,W)/size),cy=Math.floor(clamp(p.y,0,H)/size),key=cx+cy*cols;let region=regions[key];if(!region){region=new Map();regions[key]=region}const hunting=p.traits[1]>.55&&p.energy<p.mass*.95,source=hunting?grid:hunters,regionKey=p.team*2+Number(hunting);let candidates=region.get(regionKey);
+   if(!candidates){candidates=[];for(let j=Math.max(0,cy-1);j<=Math.min(rows-1,cy+1);j++)for(let i=Math.max(0,cx-1);i<=Math.min(cols-1,cx+1);i++)for(const q of source[i+j*cols]||[])if(q.team!==p.team)candidates.push(q);region.set(regionKey,candidates);physicsStats.regionQueries++;physicsStats.candidates+=candidates.length}
    let x=0,y=0;for(const q of candidates){const dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy;if(d2<1||d2>size*size)continue;
     const d=Math.sqrt(d2),f=1-d/size;let k=0;
     if(canHunt(q,p)){p.threat=Math.max(p.threat,f);k=-f*(1.5+.85*q.traits[1])*(1-.35*p.chemical[1])*(p.team===1?.26:1);}

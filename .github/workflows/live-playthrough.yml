@@ -35,6 +35,11 @@ jobs:
           set -o pipefail
           mkdir -p playthrough-audit
           python experiments/live-playthrough.browser.py --seed 43 --ages 60 240 480 600 --seconds 8 | tee playthrough-audit/playthrough.log
+      - name: Diagnose mature frame cost separately from FPS measurements
+        run: |
+          set -o pipefail
+          mkdir -p playthrough-audit/profile
+          python experiments/live-playthrough.browser.py --seed 43 --ages 480 --seconds 6 --profile --output playthrough-audit/profile | tee playthrough-audit/profile/stages.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

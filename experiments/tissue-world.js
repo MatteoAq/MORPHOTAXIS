@@ -195,6 +195,8 @@ function createTissueWorld(model,environment={}){
  // checkpoint. Closed test worlds remain closed unless explicitly enabled.
  const nutrientRenewal=environment.nutrientRenewal===true;
  const autonomousForaging=environment.autonomousForaging??nutrientRenewal;
+ const linkRupture=environment.linkRupture??nutrientRenewal;
+ const strainStats={ruptures:0,ownRuptures:0};
  const forageTargets=[],forageNext=[],directSignals=[];
  const forageStats={searches:0,foodSteering:0,lightSteering:0};
  let nutrientRandomState=Number.isInteger(environment.nutrientRandomState)?environment.nutrientRandomState>>>0:42;
@@ -579,6 +581,21 @@ function createTissueWorld(model,environment={}){
    p.count*=p.mass/previousMass;
    const scale=radius(p);p.rx=p.initialRx*scale;p.ry=p.initialRy*scale;
   }
+  // Cellular links already fatigue and rupture under sustained extension.
+  // Keep the same threshold and decay at the tissue scale; no free mass or
+  // energy is created by a change in network topology.
+  if(linkRupture){
+   let changed=false;
+   for(let i=edges.length-1;i>=0;i--){
+    const e=edges[i],a=patches[e.a],b=patches[e.b];
+    if(a.mass<=0||b.mass<=0)continue;
+    const rest=Math.max(1e-6,e.rest*(radius(a)+radius(b))*.5);
+    e.strain=Math.max(0,distance(a,b)/rest-1);
+    e.stress=Math.max(0,(e.stress||0)+dt*(e.strain>.85?e.strain:-1));
+    if(e.stress>1.3){edges.splice(i,1);strainStats.ruptures++;if(a.team===1)strainStats.ownRuptures++;changed=true}
+   }
+   if(changed)updateOrgans();
+  }
   if(organMechanics)organMechanics.step(dt);else {
   // Cohesion constraints act on tissue connections rather than cell pairs.
   for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<.001)continue;
@@ -596,7 +613,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,linkRupture,strainStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

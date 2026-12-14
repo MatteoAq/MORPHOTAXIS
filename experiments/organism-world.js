@@ -4,6 +4,35 @@
  * Stages coexist; evolution mutates one body in place. No cell/tissue graph. */
 (function(root){
 "use strict";
+// Shared membrane/organ allocation: adaptation to one nutrient has an
+// opportunity cost. No permanent class or purchasable upgrade is assigned.
+const DIET_BUDGET=1.60;
+const SPECIALIZATIONS=Object.freeze([
+ Object.freeze({id:'generalist',name:'Универсал',hint:'Питание и поведение постепенно определяют специализацию.'}),
+ Object.freeze({id:'grazer',name:'Растительноядный',hint:'Растительная пища развивает фототрофные структуры; поиск света становится выгоднее.'}),
+ Object.freeze({id:'phototroph',name:'Фототроф',hint:'Использует свет для получения энергии и роста без поглощения частиц.'}),
+ Object.freeze({id:'scavenger',name:'Падальщик',hint:'Питание мёртвой органикой развивает челюсти, но само по себе не обучает паразитизму.'}),
+ Object.freeze({id:'predator',name:'Хищник',hint:'Живые укусы развивают добычу биомассы из более мелких организмов.'}),
+ Object.freeze({id:'mineral',name:'Минерализатор',hint:'Минералы укрепляют защиту, но увеличивают сопротивление движению.'}),
+ Object.freeze({id:'filter',name:'Фильтратор',hint:'Медленное движение и фактическая фильтрация расширяют радиус питания.'}),
+ Object.freeze({id:'parasite',name:'Паразит',hint:'Контакт с крупным хозяином и отбор его энергии формируют паразитизм.'}),
+ Object.freeze({id:'symbiont',name:'Симбионт',hint:'Обмен энергией с совместимым видом формирует взаимовыгодную связь.'}),
+ Object.freeze({id:'dormant',name:'Энергосберегающий',hint:'Покой при голодании снижает расход энергии.'})
+]);
+function balanceDiet(values,preferred=-1){
+ const total=values[0]+values[1]+values[2];if(total<=DIET_BUDGET)return values;
+ if(preferred<0){const k=DIET_BUDGET/total;for(let i=0;i<3;i++)values[i]*=k}
+ else{const rest=total-values[preferred],k=(DIET_BUDGET-values[preferred])/rest;for(let i=0;i<3;i++)if(i!==preferred)values[i]*=k}
+ return values;
+}
+function specialization(c){
+ if(!c)return {...SPECIALIZATIONS[0],strength:0};
+ const [green,meat,mineral]=c.traits,[filter,parasite,symbiosis,rest]=c.niche,[sun,prey,host,sieve,exchange,carrion,graze]=c.practice;
+ const scores=[green*(.4+.6*graze)*(1-.35*sun),green*(.40+.60*sun)*(1-.20*graze),meat*(.4+.6*carrion)*(1-.60*prey),meat*(.40+.60*prey)*(1-.20*carrion),mineral,filter*(.45+.55*sieve),parasite*(.45+.55*host),symbiosis*(.45+.55*exchange),rest];
+ if(sun<.12)scores[1]=0;else if(graze<.05)scores[0]=0;if(prey<.08)scores[3]=0;else if(carrion<.05)scores[2]=0;if(host<.05)scores[6]=0;if(sieve<.05)scores[5]=0;if(exchange<.05)scores[7]=0;
+ let best=-1,strength=.34;for(let i=0;i<scores.length;i++)if(scores[i]>strength){best=i;strength=scores[i]}
+ return {...SPECIALIZATIONS[best+1],strength:best<0?0:strength};
+}
 const STAGES=Object.freeze([
  Object.freeze({name:"Клетка",minimum:4,evolve:55,capacity:90,reproduce:39}),
  Object.freeze({name:"Колониальный организм",minimum:55,evolve:150,capacity:230,reproduce:120}),
@@ -27,7 +56,8 @@ function createOrganismWorld(seed=42,options={}){
  function confine(c){const radius=r(c);c.x=clamp(c.x,radius,W-radius);c.y=clamp(c.y,radius,H-radius)}
  function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
   if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
-  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
+  traits=balanceDiet(traits.slice());
+  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],practice:[0,0,0,0,0,0,0],intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
   confine(c);organisms.push(c);lineages.set(c.id,{id:c.id,parent:0,founder:c.id,team,generation:0,born:time,dead:null,stage});
   if(team===1&&playerId===null)playerId=c.id;
   return c;
@@ -69,7 +99,9 @@ function createOrganismWorld(seed=42,options={}){
   c.m+=gain;c.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
   const scale=Math.max(1,Math.sqrt(c.m/22));
   for(let i=0;i<3;i++)c.traits[i]=clamp(c.traits[i]+(i===p.type?.034:-.009)*amount/(2*scale),0,1);
-  if(p.type===1)c.experience[1]=clamp(c.experience[1]+amount*.018/scale,0,1);
+  // Carrion trains feeding anatomy, not host exploitation.
+  balanceDiet(c.traits,p.type);
+  if(p.type<2){const channel=p.type===1?5:6;c.practice[channel]=clamp(c.practice[channel]+amount*.05/scale,0,1)}
   if(c.team===1)stats.eaten[p.type]+=amount;
   limitEnergy(c);
  }
@@ -101,8 +133,9 @@ function createOrganismWorld(seed=42,options={}){
   c.m=m;c.energy=energy;c.x-=Math.cos(angle)*d;c.y-=Math.sin(angle)*d;confine(c);
   n.adultStage=c.adultStage;c.cd=n.cd=10;c.evolutionTime=n.evolutionTime=0;c.growth=0;n.parent=c.id;n.founder=c.founder;n.founders=c.founders.slice();n.generation=c.generation+1;
   for(const key of ['adapt','roles','tissue','niche','experience'])n[key]=c[key].slice();
+  n.practice=c.practice.map(v=>v*.65);
   const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
-  n.traits=n.traits.map((v,i)=>v*.8+n.genome[i]*.2);n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
+  n.traits=balanceDiet(n.traits.map((v,i)=>v*.8+n.genome[i]*.2));n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
   Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});
   if(c.team===1)stats.divisions++;return n;
  }
@@ -112,7 +145,7 @@ function createOrganismWorld(seed=42,options={}){
   if(b.id===playerId)[a,b]=[b,a]; // controlled identity always survives
   const m=a.m+b.m,wa=a.m/m,wb=b.m/m;
   for(const key of ['x','y','vx','vy'])a[key]=a[key]*wa+b[key]*wb;
-  for(const key of ['traits','adapt','roles','niche','experience','genome','tissue','chemical'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
+  for(const key of ['traits','adapt','roles','niche','experience','genome','tissue','chemical','practice'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
   a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.m=m;a.energy+=b.energy;a.adultStage=Math.max(a.adultStage,b.adultStage);a.cd=5;a.evolutionTime=0;confine(a);
   a.founders=[...new Set([...a.founders,...b.founders])];a.generation=Math.max(a.generation,b.generation);
   Object.assign(lineages.get(a.id),{founders:a.founders.slice(),generation:a.generation});
@@ -145,7 +178,8 @@ function createOrganismWorld(seed=42,options={}){
   c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
   c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
   c.resting=slow*hungry*c.niche[3];
-  if(light>.4&&c.traits[0]>.24)c.traits[0]=clamp(c.traits[0]+dt*.006*light*(1-c.traits[0]),0,1);
+  if(light>.4&&c.traits[0]>.24){c.traits[0]=clamp(c.traits[0]+dt*.006*light*(1-c.traits[0]),0,1);balanceDiet(c.traits,0)}
+  for(let i=0;i<c.practice.length;i++)c.practice[i]=Math.max(0,c.practice[i]-dt*.004);
   if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
  }
  function relations(dt,contacts) {
@@ -161,6 +195,7 @@ function createOrganismWorld(seed=42,options={}){
     if(small.niche[1]>.14&&big.energy>0){
      const amount=Math.min(big.energy,Math.max(0,small.m*2.7-small.energy),dt*(.45+small.niche[1]*3)*(1-big.traits[2]*.65));
      big.energy-=amount;small.energy+=amount;small.host=big.id;
+     small.practice[2]=clamp(small.practice[2]+amount*.08/Math.max(1,Math.sqrt(small.m/22)),0,1);
      if(small.team===1)stats.stolen+=amount;
     }
    }else if(d<contact+8&&a.traits[1]<.35&&b.traits[1]<.35&&Math.abs(a.traits[0]-b.traits[0])+Math.abs(a.traits[2]-b.traits[2])>.25){
@@ -169,6 +204,7 @@ function createOrganismWorld(seed=42,options={}){
      const donor=a.energy/a.m>b.energy/b.m?a:b,receiver=donor===a?b:a;
      const amount=Math.min(donor.energy,Math.max(0,receiver.m*2.7-receiver.energy),Math.max(0,donor.energy/donor.m-receiver.energy/receiver.m)*dt*1.6);
      donor.energy-=amount;receiver.energy+=amount;a.partner=b.id;b.partner=a.id;
+     for(const c of [a,b])c.practice[4]=clamp(c.practice[4]+amount*.12/Math.max(1,Math.sqrt(c.m/22)),0,1);
      if(a.team===1||b.team===1)stats.exchanged+=amount;
     }
    }
@@ -224,13 +260,13 @@ function createOrganismWorld(seed=42,options={}){
    const illuminationNow=illumination(c);physiology(c,dt,illuminationNow,movement,threat,physK,tissueK);ecologyTraits(c,dt,illuminationNow,movement,ecoK);
    // All costs and production are continuous functions of body mass, not
    // sums over retained cells. Larger organisms have proportionate reserves.
-   const scale=Math.sqrt(c.m/22),production=dt*scale*illuminationNow*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0]);c.energy+=production;ledger.solarEnergy+=production;
+   const scale=Math.sqrt(c.m/22),production=dt*scale*illuminationNow*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0]);c.energy+=production;ledger.solarEnergy+=production;c.practice[0]=clamp(c.practice[0]+production*.016/Math.max(1,scale),0,1);
    const cost=dt*scale*((.43+c.m*.004)*(1-.75*c.resting)+movement*.011*(1-.2*c.adapt[1])+c.roles[2]*.12+c.niche[0]*.15+.28*c.chemical[0]+.48*c.chemical[1]+.12*c.chemical[2]);
    const paid=Math.min(c.energy,cost);c.energy-=paid;ledger.metabolism+=paid;if(paid<cost){const loss=Math.min(c.m,(cost-paid)*.5);c.m-=loss;ledger.starvation+=loss}
    if(c.m<4)continue;
    if(illuminationNow>.25&&c.traits[0]>.35){const gain=Math.min(Math.max(0,capacity(c)-c.m),Math.max(0,c.energy-c.m*1.65)/8,dt*scale*illuminationNow*c.traits[0]*(1.6+c.tissue[0]*1.5)*(1+.4*c.chemical[2]));c.energy-=gain*8;c.m+=gain;ledger.solarMass+=gain;ledger.growthEnergy+=gain*8;if(c.team===1)stats.solarGrowth+=gain}
    for(const f of nutrients(c,r(c)+4,foodScratch)){if(f.mass<=0)continue;const reach=r(c)+3;if(Math.abs(f.x-c.x)>=reach||Math.abs(f.y-c.y)>=reach)continue;if(dist(c,f)<reach)consume(c,f)}
-   if(c.niche[0]>.085&&movement<55){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
+   if(c.niche[0]>.085&&movement<55){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.practice[3]=clamp(c.practice[3]+amount*.09/Math.max(1,scale),0,1);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
    limitEnergy(c);evolve(c,dt);
   }
   // One broad-phase circle per living organism, including mixed stages.
@@ -244,7 +280,7 @@ function createOrganismWorld(seed=42,options={}){
    if(big.team!==small.team&&big.m>small.m*1.3&&big.traits[1]>.27&&big.energy<big.m*2.35){
     const bite=Math.min(small.m,dt*Math.sqrt(big.m/22)*(1.6+big.traits[1]*6+big.roles[1]*3)*(1-small.traits[2]*.42-small.roles[2]*.22-small.tissue[2]*.22)*(1-.45*small.chemical[1]));
     const amount=bite*(small.host===big.id?.55:1)*(.35+.65*(1-big.energy/(big.m*2.7))),stored=small.energy*amount/small.m,gain=Math.min(amount*.65,Math.max(0,capacity(big)-big.m));
-    small.m-=amount;small.energy-=stored;small.damage=1;big.m+=gain;big.energy+=stored+amount*3;ledger.predationWaste+=amount-gain;ledger.predationEnergy+=amount*3;big.experience[1]=clamp(big.experience[1]+bite*.008,0,1);big.traits[1]=clamp(big.traits[1]+bite*.009,0,1);limitEnergy(big);
+    small.m-=amount;small.energy-=stored;small.damage=1;big.m+=gain;big.energy+=stored+amount*3;ledger.predationWaste+=amount-gain;ledger.predationEnergy+=amount*3;big.practice[1]=clamp(big.practice[1]+amount*.06/Math.max(1,Math.sqrt(big.m/22)),0,1);big.traits[1]=clamp(big.traits[1]+bite*.009,0,1);balanceDiet(big.traits,1);limitEnergy(big);
     if(small.m<4&&big.team===1)stats.kills++;
    }
    const nx=d>1e-8?dx/d:Math.cos(a.id*2.39996+b.id),ny=d>1e-8?dy/d:Math.sin(a.id*2.39996+b.id),total=a.m+b.m;
@@ -279,5 +315,5 @@ function createOrganismWorld(seed=42,options={}){
  // It is the same array of independent bodies, not an internal simulation.
  return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
 }
-const api={createOrganismWorld,STAGES};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
+const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
 })(typeof window==="undefined"?globalThis:window);

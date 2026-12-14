@@ -6,7 +6,7 @@ const {makeFixture}=require('./fixture.js');
 const {geometry,renderTissues}=require('./tissue-render.js');
 let depth=0,commands=0;
 function call(...args){assert.ok(args.every(a=>typeof a!=='number'||Number.isFinite(a)));commands++}
-global.Path2D=class{moveTo(...a){call(...a)}quadraticCurveTo(...a){call(...a)}lineTo(...a){call(...a)}closePath(){call()}};
+global.Path2D=class{moveTo(...a){call(...a)}quadraticCurveTo(...a){call(...a)}lineTo(...a){call(...a)}ellipse(...a){assert.equal(a.length,7);assert.ok(a[2]>0&&a[3]>0);call(...a)}closePath(){call()}};
 const ctx=new Proxy({}, {get(o,k){if(k==='save')return()=>depth++;if(k==='restore')return()=>{depth--;assert.ok(depth>=0)};if(k==='createRadialGradient')return(...args)=>{call(...args);return{addColorStop:call}};return call},set(){return true}});
 for(const kind of ['grid','branch']){
  const s=makeFixture(createWorld,kind);assert.equal(s.cells.length,500);assert.ok(s.cells.every(c=>c.x>=0&&c.x<=s.W&&c.y>=0&&c.y<=s.H));

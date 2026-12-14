@@ -163,7 +163,7 @@ function drawOrganLabels(ctx,world,g,camera,viewport){
   }
  }
 }
-const overviewCache=new WeakMap();
+const overviewCache=new WeakMap(),overviewRevisions=new WeakMap();
 // At overview scale, preserve the connected footprint but shade functional
 // regions as units. No per-lobe gradient, clipping, organelle or flow particle.
 // Screen-space detail is continuous. All anatomy uses vector paths, batched
@@ -308,6 +308,8 @@ function prepareGeometry(world){
  }return {g,bonds};
 }
 function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=false,gpu=null,prepared=prepareGeometry(world)){
+ const revision=world.slotRevision??0;
+ if(overviewRevisions.get(world)!==revision){overviewCache.delete(world);transportCache.delete(world);overviewRevisions.set(world,revision)}
  const {x,y,zoom}=camera,{w,h}=viewport,{g,bonds}=prepared,teams=new Map(),visible=(p,r)=>Math.abs(p.x-x)<w/zoom/2+r&&Math.abs(p.y-y)<h/zoom/2+r;
  const lod=new Map(),organSizes=new Map();let count=0,links=0;
  function group(p){let a=teams.get(p.team);if(!a){a={regions:new Map(),parts:[],bonds:[],veins:new Path2D(),damage:new Path2D(),guard:new Path2D()};teams.set(p.team,a)}return a}
@@ -388,9 +390,9 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
 // projection is stable. This is a private framebuffer, not an image asset.
 function flowDirection(e){const flow=e.flow||0;return flow>.012?1:flow<-.012?-1:0}
 function createTissueLayer(makeCanvas,options={}){
- let saved=null,surface=null,streak=0,directRemaining=0,worldRef=null,lastTime=-Infinity;
+ let saved=null,surface=null,streak=0,directRemaining=0,worldRef=null,lastTime=-Infinity,lastRevision=-1;
  const stats={rebuilds:0,reuses:0,translated:0,directFrames:0};
- function clear(){saved=null;surface=null;streak=0;directRemaining=0;worldRef=null;lastTime=-Infinity}
+ function clear(){saved=null;surface=null;streak=0;directRemaining=0;worldRef=null;lastTime=-Infinity;lastRevision=-1}
  const pad=48;
  // Capture only the body geometry that the padded layer actually renders.
  // Long bridges can enter the view even when both endpoint membranes are outside.
@@ -438,7 +440,7 @@ function createTissueLayer(makeCanvas,options={}){
   // A framebuffer is useful when it survives several frames. If successive
   // frames invalidate it, skip the redundant full-screen clear and copy.
   // Probe retention again after a bounded burst so calm tissue recovers reuse.
-  if(worldRef!==world||t<lastTime){clear();worldRef=world}
+  if(worldRef!==world||t<lastTime||lastRevision!==(world.slotRevision??0)){clear();worldRef=world;lastRevision=world.slotRevision??0}
   const advanced=t>lastTime;lastTime=t;
   const prepared=prepareGeometry(world);
   let offset=canReuse(world,camera,view,t,mode,prepared);

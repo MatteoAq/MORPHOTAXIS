@@ -13,12 +13,20 @@ parser.add_argument('--seed',type=int,default=43)
 parser.add_argument('--ages',type=int,nargs='+',default=[60,240,480])
 parser.add_argument('--seconds',type=float,default=8)
 parser.add_argument('--output',type=Path,default=Path('playthrough-audit'))
+parser.add_argument('--baseline-world',type=Path,help='paired ABBA comparison against an earlier tissue-world.js')
 args=parser.parse_args()
 assert args.ages==sorted(set(args.ages)) and min(args.ages)>=1
 assert args.seconds>=1
 args.output.mkdir(parents=True,exist_ok=True)
 root=Path(__file__).parent
-html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).read_text()+'</script>',(root/'live.html').read_text())
+def build_html(variant):
+    def inline(m):
+        path=args.baseline_world if variant=='old' and m[1]=='tissue-world.js' else root/m[1]
+        return '<script>'+path.read_text()+'</script>'
+    return re.sub(r'<script src="([^"]+)"></script>',inline,(root/'live.html').read_text())
+variants=['old','new','new','old'] if args.baseline_world else ['new']
+if args.baseline_world:
+    assert len(args.ages)==1,'paired comparison must replay one exact age per variant'
 driver="""seed=>{
   paused=true;playing=true;dead=false;tissueView=false;autoZoom=false;acc=0;
   document.getElementById('menu').hidden=true;
@@ -80,30 +88,44 @@ driver="""seed=>{
 with sync_playwright() as pw:
     executable=os.environ.get('CHROMIUM') or shutil.which('chromium')
     b=pw.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
-    pg=b.new_page(viewport={'width':1440,'height':900})
-    errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
-    pg.set_content(html)
-    pg.evaluate(driver,args.seed)
     reports=[]
-    for age in args.ages:
-        scene=pg.evaluate('age=>window.__playthrough.growTo(age)',age)
-        assert scene['finite'] and max(abs(v) for v in scene['errors'].values())<1e-5,scene
-        assert scene['own']>0,scene
-        pg.screenshot(path=str(args.output/f'overview-{age}.png'))
-        pg.evaluate('acc=0;paused=false')
-        result=pg.evaluate("""duration=>new Promise(resolve=>{
-          const start=performance.now(),simStart=world.time,framesStart=window.__playthrough.rendered();let previous=null;const intervals=[];
-          function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;
-            if(now-start<duration){requestAnimationFrame(measure);return}
-            paused=true;const wall=(now-start)/1000,frames=window.__playthrough.rendered()-framesStart;intervals.sort((a,b)=>a-b);
-            resolve({fps:frames/wall,frames,wall,simulated:world.time-simStart,simulatedPerWallSecond:(world.time-simStart)/wall,
-              p95FrameMs:intervals[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,alive:!dead,after:window.__playthrough.snapshot()});
-          }requestAnimationFrame(measure);
-        })""",args.seconds*1000)
-        row={'seed':args.seed,'requestedAge':age,'scene':scene,**result,'pageErrors':errors.copy()}
-        reports.append(row)
-        (args.output/'report.json').write_text(json.dumps(reports,indent=2))
-        print(json.dumps(row),flush=True)
-        assert result['frames']>0 and result['simulated']>0 and result['alive'] and not errors,row
-        assert result['after']['finite'] and max(abs(v) for v in result['after']['errors'].values())<1e-5,row
+    for index,variant in enumerate(variants):
+        pg=b.new_page(viewport={'width':1440,'height':900})
+        errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
+        pg.set_content(build_html(variant))
+        pg.evaluate(driver,args.seed)
+        for age in args.ages:
+            scene=pg.evaluate('age=>window.__playthrough.growTo(age)',age)
+            state=pg.evaluate('JSON.stringify({patches:world.patches,edges:world.edges,food:world.food,signals:world.signals,ledger:world.ledger,rng:world.nutrientRandomState})')
+            import hashlib
+            stateHash=hashlib.sha256(state.encode()).hexdigest()
+            if args.baseline_world and reports:
+                assert stateHash==reports[0]['stateHash'],'paired initial state drift'
+            assert scene['finite'] and max(abs(v) for v in scene['errors'].values())<1e-5,scene
+            assert scene['own']>0,scene
+            pg.screenshot(path=str(args.output/f'overview-{age}-{index}-{variant}.png'))
+            pg.evaluate('acc=0;paused=false')
+            result=pg.evaluate("""duration=>new Promise(resolve=>{
+              const start=performance.now(),simStart=world.time,framesStart=window.__playthrough.rendered();let previous=null;const intervals=[];
+              function measure(now){if(previous!==null)intervals.push(now-previous);previous=now;
+                if(now-start<duration){requestAnimationFrame(measure);return}
+                paused=true;const wall=(now-start)/1000,frames=window.__playthrough.rendered()-framesStart;intervals.sort((a,b)=>a-b);
+                resolve({fps:frames/wall,frames,wall,simulated:world.time-simStart,simulatedPerWallSecond:(world.time-simStart)/wall,
+                  p95FrameMs:intervals[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,alive:!dead,after:window.__playthrough.snapshot()});
+              }requestAnimationFrame(measure);
+            })""",args.seconds*1000)
+            row={'variant':variant,'seed':args.seed,'requestedAge':age,'scene':scene,'stateHash':stateHash,**result,'pageErrors':errors.copy()}
+            reports.append(row)
+            (args.output/'report.json').write_text(json.dumps(reports,indent=2))
+            print(json.dumps(row),flush=True)
+            assert result['frames']>0 and result['simulated']>0 and result['alive'] and not errors,row
+            assert result['after']['finite'] and max(abs(v) for v in result['after']['errors'].values())<1e-5,row
+        pg.close()
     b.close()
+
+if args.baseline_world:
+    import statistics
+    means={v:statistics.mean(q['fps'] for q in reports if q['variant']==v) for v in variants}
+    summary={'meanFPS':means,'relativePercent':100*(means['new']/means['old']-1),'stateHash':reports[0]['stateHash'],'runs':reports}
+    (args.output/'paired-report.json').write_text(json.dumps(summary,indent=2))
+    print(json.dumps({k:v for k,v in summary.items() if k!='runs'}),flush=True)

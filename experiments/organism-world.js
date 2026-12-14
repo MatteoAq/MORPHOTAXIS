@@ -23,7 +23,7 @@ function createOrganismWorld(seed=42,options={}){
  function confine(c){const radius=r(c);c.x=clamp(c.x,radius,W-radius);c.y=clamp(c.y,radius,H-radius)}
  function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
   if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
-  const c={id:++id,x,y,team,m,energy,stage,vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
+  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
   confine(c);organisms.push(c);lineages.set(c.id,{id:c.id,parent:0,founder:c.id,team,generation:0,born:time,dead:null,stage});
   if(team===1&&playerId===null)playerId=c.id;
   return c;
@@ -52,7 +52,8 @@ function createOrganismWorld(seed=42,options={}){
  function evolve(c,dt){
   if(!organisms.includes(c)||!Number.isFinite(dt)||dt<=0)return false;
   const threshold=STAGES[c.stage].evolve;
-  if(threshold===null)return false;
+  // Ordinary species have a stable mature body plan; not every creature must become an organ-stage giant.
+  if(threshold===null||c.stage>=c.adultStage)return false;
   if(c.m<threshold||c.energy<c.m*1.1){c.evolutionTime=0;return false}
   c.evolutionTime+=dt;if(c.evolutionTime<3)return false;
   c.stage++;c.evolutionTime=0;const record=lineages.get(c.id);record.stage=c.stage;
@@ -66,7 +67,7 @@ function createOrganismWorld(seed=42,options={}){
   const n=spawn(c.x+Math.cos(angle)*d,c.y+Math.sin(angle)*d,c.team,m,c.traits,energy,c.stage);
   if(!n)return null;
   c.m=m;c.energy=energy;c.x-=Math.cos(angle)*d;c.y-=Math.sin(angle)*d;confine(c);
-  c.cd=n.cd=10;c.evolutionTime=n.evolutionTime=0;c.growth=0;n.parent=c.id;n.founder=c.founder;n.founders=c.founders.slice();n.generation=c.generation+1;
+  n.adultStage=c.adultStage;c.cd=n.cd=10;c.evolutionTime=n.evolutionTime=0;c.growth=0;n.parent=c.id;n.founder=c.founder;n.founders=c.founders.slice();n.generation=c.generation+1;
   for(const key of ['adapt','roles','tissue','niche','experience'])n[key]=c[key].slice();
   const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
   n.traits=n.traits.map((v,i)=>v*.8+n.genome[i]*.2);n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
@@ -80,7 +81,7 @@ function createOrganismWorld(seed=42,options={}){
   const m=a.m+b.m,wa=a.m/m,wb=b.m/m;
   for(const key of ['x','y','vx','vy'])a[key]=a[key]*wa+b[key]*wb;
   for(const key of ['traits','adapt','roles','niche','experience','genome','tissue','chemical'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
-  a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.m=m;a.energy+=b.energy;a.cd=5;a.evolutionTime=0;confine(a);
+  a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.m=m;a.energy+=b.energy;a.adultStage=Math.max(a.adultStage,b.adultStage);a.cd=5;a.evolutionTime=0;confine(a);
   a.founders=[...new Set([...a.founders,...b.founders])];a.generation=Math.max(a.generation,b.generation);
   Object.assign(lineages.get(a.id),{founders:a.founders.slice(),generation:a.generation});
   Object.assign(lineages.get(b.id),{dead:time,mergedInto:a.id});organisms.splice(organisms.indexOf(b),1);b.m=b.energy=0;

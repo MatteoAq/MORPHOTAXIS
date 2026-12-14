@@ -28,3 +28,31 @@ const far=make([mk(0,100,60),mk(1,1000,60)]);assert.equal(far.fuse(...far.patche
 const heavy=make([mk(0,1000,100),mk(1,1040,100)]);assert.equal(heavy.fuse(...heavy.patches),false);
 const full=make(Array.from({length:6},(_,i)=>mk(i,1000+i*10,20)),[edge(0,2),edge(0,3),edge(1,4),edge(1,5)]);assert.equal(full.fuse(full.patches[0],full.patches[1]),false);
 console.log('PASS tissue fusion, conservation, ancestry, cooldown and topology constraints');
+
+// A saturated population can reproduce again after manual fusion. The freed
+// slot must not carry the retired tissue's lineage, topology or resource state.
+{
+ const makePatch=(id,x,y,mass,team)=>({...mk(id,x,mass,team),y,energy:mass*2.5,traits:[.25,.1,.1],founders:[id]});
+ const patches=[makePatch(0,2000,450,60,1)];
+ for(let i=1;i<598;i++)patches.push(makePatch(i,55+((i-1)%24)*65,60+Math.floor((i-1)/24)*65,20,2));
+ patches.push(makePatch(598,2000,1300,60,1),makePatch(599,2040,1300,60,1));
+ const w=make(patches,[edge(598,599)],{minimumViableMass:4});
+ const parent=w.patches[0];
+ // Controlled mature parent, with growth already accumulated.
+ parent.mass=85;parent.count=85/22;parent.energy=200;parent.growth=3;
+ const initial=w.totals();
+ for(let i=0;i<12;i++)w.step(.05);
+ assert.equal(w.totals().active,600);assert.equal(w.growthStats.births,0);
+ const old=w.patches[599];assert.ok(w.fuse(w.patches[598],old));
+ assert.equal(w.totals().active,599);assert.equal(w.slotRevision,1);assert.equal(w.edges.length,0);
+ for(let i=0;i<12&&!w.growthStats.recycled;i++)w.step(.05);
+ const child=w.patches[599],t=w.totals(),l=w.ledger;
+ assert.equal(w.growthStats.recycled,1);assert.equal(t.active,600);assert.equal(w.patches.length,600);
+ assert.notEqual(child,old);assert.equal(child.lineageId,600);assert.equal(child.parentLineage,parent.lineageId);
+ assert.deepEqual(child.founders,[0]);assert.equal(child.team,1);assert.equal(w.slotRevision,2);
+ assert.equal(w.edges.length,1);assert.equal(w.edges[0].a,0);assert.equal(w.edges[0].b,599);
+ assert.equal(new Set(w.patches.map(p=>p.lineageId)).size,600);
+ near(t.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste,0);
+ near(t.energy-initial.energy-l.foodEnergy-l.solar-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow,0);
+}
+console.log('PASS fusion releases a saturated slot and new offspring receives fresh ancestry');

@@ -27,3 +27,27 @@ for(const key of ['traits','tissue','niche','experience','genome','intake','adap
  assert.deepEqual(imported[key],original[key]);assert.notEqual(imported[key],original[key]);
 }
 console.log('PASS tissue quiescence, reversible hunger response, light adaptation and independent inheritance',{learned:learned.patches[0].niche[3],resting:previousRest,lit:lit.patches[0].traits[0]});
+
+ // Inherited acquired traits survive a real, energy-paid birth. Replays
+ // must produce the same mutation and split the dietary record, not clone it.
+ function lineage(){
+  const p=patch(0,220,[.85,.1,.1]);p.mass=85;p.count=4;p.rx=p.ry=38;p.role=0;p.tissue=[.8,.1,.1,.1];p.genome=Array(7).fill(.12);p.intake=[30,0,0];
+  const w=make(p,[{x:1300,y:900,r:1000}]),start=w.totals();
+  let ticks=0;while(w.patches.length===1&&ticks<3600){w.step(1/60);ticks++}
+  assert.equal(w.patches.length,2,'natural tissue birth');
+  balance(w,start);
+  const [parent,child]=w.patches;
+  assert.equal(parent.genome[0],.12);
+  assert.ok(child.genome[0]>.35&&child.genome[0]<.46);
+  assert.ok(child.traits[0]>.7);
+  assert.equal(child.parent,parent.id);
+  assert.equal(child.generation,1);
+  assert.ok(Math.abs(parent.intake[0]+child.intake[0]-30)<1e-8);
+  assert.notEqual(parent.genome,child.genome);
+  assert.notEqual(parent.experience,child.experience);
+  assert.ok(child.genome.every(v=>v>=0&&v<=1));
+  return {genome:child.genome,traits:child.traits,ticks};
+ }
+ const first=lineage(),second=lineage();
+ assert.deepEqual(first,second,'deterministic inheritance');
+ console.log('PASS natural tissue birth and acquired genetic inheritance',first);

@@ -329,12 +329,12 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
    if(changed){let crop=null,v=organContour(parts,bonds,zoom,c?.field,null,pixelStep);if(!v){const pad=96/zoom;crop=!outside&&c?.crop?c.crop:{x0:screen.x0-pad,y0:screen.y0-pad,x1:screen.x1+pad,y1:screen.y1+pad};v=organContour(parts,bonds,zoom,c?.field,crop,pixelStep)}if(!v){crop=null;const path=new Path2D();for(const q of parts)ellipse(path,q,1);for(const {a,b,e} of bonds)bridge(path,a,b,e,1);v={path,x0:Math.min(...parts.map(q=>q.x-q.rx)),x1:Math.max(...parts.map(q=>q.x+q.rx)),y0:Math.min(...parts.map(q=>q.y-q.rx)),y1:Math.max(...parts.map(q=>q.y+q.rx))}}c=Object.assign(v,{crop,pixelStep,parts:parts.map(q=>({id:q.p.id,x:q.x,y:q.y,rx:q.rx,ry:q.ry,angle:q.angle})),bonds:bonds.map(b=>b.e.a+":"+b.e.b+":"+b.e.count),zoom,time:t});cache.set(key,c)}return c;
   }
   const single=a.regions.size===1&&a.regions.values().next().value.bonds.length===a.bonds.length,step=single?organContourPitch(a.parts,zoom,organSizes.get(a.parts[0].renderOrganKey)||1,viewMode):3;
-  const display=q=>q&&!viewMode?membraneLOD(q,zoom,count):q,shape=display(outline('team'+team,a.parts,a.bonds,step));if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[112,169,154]:[89,121,119];
+  const display=q=>q&&!viewMode?membraneLOD(q,zoom,count):q,shape=display(outline('team'+team,a.parts,a.bonds,step));if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[195,236,205]:[89,121,119];
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));pigments.push({shape:q,colors:[c.map(v=>Math.min(255,v+15)),c,c.map(v=>Math.round(v*.65))]})}
   if(!gpu||!gpu.render(ctx,camera,viewport,shape,pigments,base,border)){
    ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);
    for(const r of pigments){const q=r.shape,grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(r.colors[0]));grad.addColorStop(.55,rgb(r.colors[1]));grad.addColorStop(1,rgb(r.colors[2]));ctx.fillStyle=grad;ctx.fill(q.path)}
-   ctx.strokeStyle=team===1?'#70a99a':'#597977';ctx.lineWidth=1.5/zoom;ctx.stroke(shape.path);
+   ctx.strokeStyle=rgb(border);ctx.lineWidth=(team===1?2.25:1.5)/zoom;ctx.stroke(shape.path);
   }
   const d=drawAnatomy(ctx,a.parts,a.bonds,zoom,t,viewMode,count,staticOnly,organSizes);detail+=d.detail;organelleCount+=d.organelleCount;batches+=d.batches;
   let planner=routesByTeam.get(team);if(!planner){planner=createTransportCache();routesByTeam.set(team,planner)}const routes=planner.update(a.bonds,zoom,organSizes,viewMode);if(routes.reused)transportReuses++;transportSegments+=routes.segments+routes.fine.length;transportCandidates+=routes.candidates;transportPaths+=routes.paths.length+routes.fine.length;
@@ -353,7 +353,7 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
  for(const e of world.edges){const a=g.get(e.a),b=g.get(e.b);if(!a||!b||a.p.team!==b.p.team)continue;const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};if(!visible(mid,Math.hypot(a.x-b.x,a.y-b.y)/2+Math.max(a.rx,b.rx)))continue;const group=groups.get(a.p.team);bridge(group.outer,a,b,e,1.09);bridge(group.inner,a,b,e,1);group.edges.push({a,b,e})}
  ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
  for(const [team,group] of [...groups].sort((a,b)=>(a[0]===1)-(b[0]===1))){
-  ctx.fillStyle=team===1?'#70a99a':'#597977';ctx.fill(group.outer);ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(group.inner);
+  ctx.fillStyle=team===1?'#c3eccd':'#597977';ctx.fill(group.outer);ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(group.inner);
   ctx.save();ctx.clip(group.inner);
   for(const q of group.parts){const p=q.p,base=viewMode?(palette[p.role]||palette[1]):physiologyColor(p),c=viewMode?base:[Math.round(base[0]*.78),Math.round(base[1]*.83),Math.round(base[2]*.86)],grad=ctx.createRadialGradient(q.x-q.ry*.18,q.y-q.ry*.22,0,q.x,q.y,q.rx);
    grad.addColorStop(0,rgb(c,.66));grad.addColorStop(.55,rgb(c,.25));grad.addColorStop(1,rgb(c,0));ctx.fillStyle=grad;ctx.fillRect(q.x-q.rx,q.y-q.rx,q.rx*2,q.rx*2);

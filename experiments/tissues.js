@@ -15,7 +15,7 @@ function buildTissues(cells,links,limit=16){
   patch.x/=patch.mass;patch.y/=patch.mass;patch.traits=patch.traits.map(x=>x/patch.mass);patch.tissue=patch.tissue.map(x=>x/patch.mass);
   // Second moment captures the actual shape of the tissue without drawing every cell.
   let xx=0,xy=0,yy=0;for(const id of patch.members){const c=byId.get(id),dx=c.x-patch.x,dy=c.y-patch.y;xx+=c.m*(dx*dx+4.1**2*c.m/4);xy+=c.m*dx*dy;yy+=c.m*(dy*dy+4.1**2*c.m/4);patch.radius=Math.max(patch.radius,Math.hypot(dx,dy)+4.1*Math.sqrt(c.m))}
-  xx/=patch.mass;xy/=patch.mass;yy/=patch.mass;const delta=Math.hypot(xx-yy,2*xy);patch.angle=.5*Math.atan2(2*xy,xx-yy);patch.rx=2*Math.sqrt(Math.max(1,(xx+yy+delta)/2));patch.ry=2*Math.sqrt(Math.max(1,(xx+yy-delta)/2));patches.push(patch);
+  xx/=patch.mass;xy/=patch.mass;yy/=patch.mass;const delta=Math.hypot(xx-yy,2*xy);patch.angle=delta<=1e-12*Math.max(1,xx+yy)?0:.5*Math.atan2(2*xy,xx-yy);patch.rx=2*Math.sqrt(Math.max(1,(xx+yy+delta)/2));patch.ry=2*Math.sqrt(Math.max(1,(xx+yy-delta)/2));patches.push(patch);
  }
  for(const l of links){const i=owner.get(l.a),j=owner.get(l.b);if(i===undefined||j===undefined||i===j||patches[i].team!==patches[j].team)continue;const a=Math.min(i,j),b=Math.max(i,j),key=a+':'+b;let e=edges.get(key);if(!e){e={a,b,conductance:0,count:0,flow:0};edges.set(key,e)}const A=byId.get(l.a),B=byId.get(l.b);e.conductance+=(1+Math.min(A.tissue[1],B.tissue[1])*3)/(1+Math.max(0,l.strain||0)*2);e.count++}
  return {patches,edges:[...edges.values()],owner};

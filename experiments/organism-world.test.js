@@ -1,0 +1,68 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {createOrganismWorld,STAGES}=require('./organism-world.js');
+const EPS=1e-7;
+const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
+function balance(w,start){
+ const a=w.totals(),l=w.ledger;
+ close(a.mass,start.mass+l.foodMass+l.solarMass-l.starvation-l.predationWaste-l.detritusMass);
+ close(a.energy,start.energy+l.foodEnergy+l.solarEnergy+l.predationEnergy-l.metabolism-l.growthEnergy-l.overflow-l.detritusEnergy);
+}
+function tickEvolution(w,c,stage){
+ const before={id:c.id,m:c.m,energy:c.energy,genome:c.genome,traits:c.traits,tissue:c.tissue,niche:c.niche,founders:c.founders};
+ const count=w.organisms.length,others=w.organisms.filter(p=>p!==c).map(p=>JSON.stringify(p));
+ for(let i=0;i<179;i++)assert.equal(w.evolve(c,1/60),false);
+ for(let i=0;i<2&&c.stage<stage;i++)w.evolve(c,1/60);
+ assert.equal(c.stage,stage);assert.equal(w.player(),c);assert.equal(w.organisms.length,count);
+ for(const [k,v] of Object.entries(before))assert.equal(c[k],v,k);
+ assert.deepEqual(w.organisms.filter(p=>p!==c).map(p=>JSON.stringify(p)),others);
+ assert.equal(w.lineages.get(c.id).stage,stage);
+}
+for(const seed of [42,43,69,101,313]){
+ const w=createOrganismWorld(seed,{empty:true,renew:false}),p=w.spawn(1300,900,1,55,[.5,.2,.1],100);
+ w.spawn(1900,900,2,24,[.1,.4,.1],30);w.spawn(500,500,3,155,[.1,.4,.1],200,2);w.spawn(2100,1400,4,400,[.5,.1,.1],500,3);
+ const shape=Object.keys(p).sort();
+ for(let stage=1;stage<=3;stage++){
+  p.m=STAGES[stage-1].evolve;p.energy=p.m*1.6;
+  tickEvolution(w,p,stage);assert.deepEqual(Object.keys(p).sort(),shape);
+ }
+ assert.equal(w.evolve(p,100),false);assert.equal(w.stats.ownEvolutions,3);
+ assert.equal(w.organisms.length,4);assert.equal(w.cells,w.organisms);
+ assert.equal('links' in w,false);assert.equal('patches' in w,false);assert.equal('members' in p,false);
+ p.m=740;p.energy=1200;p.cd=0;
+ const pre=w.totals(),child=w.split(p,0);assert.ok(child);assert.equal(child.stage,3);
+ assert.equal(child.parent,p.id);assert.equal(child.generation,p.generation+1);
+ assert.notEqual(child.genome,p.genome);assert.equal(w.player(),p);
+ close(w.totals().mass,pre.mass);close(w.totals().energy,pre.energy);assert.equal(w.organisms.length,5);
+ assert.equal(w.canFuse(p,child),false);p.cd=child.cd=0;child.x=p.x+5;child.y=p.y;
+ assert.ok(w.canFuse(child,p));assert.ok(w.fuse(child,p));assert.equal(w.player(),p);assert.equal(w.organisms.length,4);
+ close(w.totals().mass,pre.mass);close(w.totals().energy,pre.energy);
+ assert.equal(w.lineages.get(child.id).mergedInto,p.id);
+ p.m=400;p.energy=0;assert.equal(w.evolve(p,3),false);assert.equal(p.stage,3);
+}
+{
+ const w=createOrganismWorld(42,{empty:true,renew:false}),p=w.spawn(1300,900,1,55,[.4,.2,.1],100);
+ assert.equal(w.evolve(p,2),false);p.energy=1;assert.equal(w.evolve(p,.1),false);assert.equal(p.evolutionTime,0);
+ p.energy=100;assert.equal(w.evolve(p,2),false);assert.equal(w.evolve(p,1),true);
+ assert.equal(w.mark(p.x,p.y,3),true);
+ const foreign=w.spawn(p.x,p.y,2,70,[.1,.4,.1],70,1);
+ assert.equal(w.canFuse(p,foreign),false);
+ const old=w.totals();for(let i=0;i<600;i++)w.step(1/60,{manualIdle:true});balance(w,old);
+ assert.ok(w.organisms.every(c=>Number.isFinite(c.m)&&Number.isFinite(c.energy)));
+}
+for(const seed of [42,43]){
+ const w=createOrganismWorld(seed),start=w.totals(),p=w.player();
+ assert.ok(start.stages.every(n=>n>0));assert.equal(start.bodies,61);
+ let target=null,previous=p.stage,changes=[];
+ for(let i=0;i<60*110&&w.player();i++){
+  if(i%20===0){let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
+  w.step(1/60,{target});
+  if(p.stage!==previous){changes.push({stage:p.stage,time:w.time,bodies:w.organisms.length});previous=p.stage}
+  if(p.stage===3)break;
+ }
+ assert.equal(w.player(),p);assert.equal(p.stage,3);assert.equal(changes.length,3);assert.ok(w.organisms.length<=w.MAX_ORGANISMS);
+ assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
+ assert.ok(w.organisms.every(c=>c.m>=4&&c.energy>=0&&c.energy<=c.m*2.7+EPS&&Number.isFinite(c.x)&&Number.isFinite(c.y)));
+ console.log('PASS natural mixed-stage progression',seed,JSON.stringify(changes),JSON.stringify(w.totals()));
+}
+console.log('PASS individual evolution, independent reproduction, inherited functions, resource accounting and mixed-stage ecology');

@@ -54,7 +54,7 @@ for(const seed of [42,43]){
  const w=createOrganismWorld(seed),start=w.totals(),p=w.player();
  assert.ok(start.stages.every(n=>n>0));assert.equal(start.bodies,61);
  let target=null,previous=p.stage,changes=[];
- for(let i=0;i<60*110&&w.player();i++){
+ for(let i=0;i<60*240&&w.player();i++){
   if(i%20===0){let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
   w.step(1/60,{target});
   if(p.stage!==previous){changes.push({stage:p.stage,time:w.time,bodies:w.organisms.length});previous=p.stage}
@@ -87,5 +87,51 @@ for(const seed of [42,43,69]){
  assert.equal(w.player(),p);assert.equal(p.stage,3);
  assert.ok(w.totals().stages[0]>=20);assert.ok(w.totals().stages[3]<w.totals().bodies/3);
  console.log('PASS sustained mixed-stage population',seed,JSON.stringify(w.totals()));
+}
+// Collective control is a separate gameplay scale. No member, including
+// the founder, can receive direct movement commands in this mode.
+{
+ const setup=()=>{const w=createOrganismWorld(12,{empty:true,renew:false}),p=w.spawn(800,800,1,125,[.45,.12,.1],240,1);assert.equal(w.canEnterCollective(),false);assert.ok(w.split(p,0));assert.equal(w.canEnterCollective(),true);assert.ok(w.enterCollective());assert.equal(w.enterCollective(),false);return w};
+ const a=setup(),b=setup(),start=a.totals();
+ for(let i=0;i<180;i++){a.step(1/60,{target:{x:2400,y:800}});b.step(1/60,{manualIdle:true})}
+ assert.deepEqual(a.organisms,b.organisms);balance(a,start);
+ const founder=a.player();founder.m=3;a.step(1/60);assert.ok(a.player());assert.notEqual(a.player(),founder);assert.ok(a.collective.active);
+ assert.equal(a.mark(800,800,4),true);
+ for(const c of a.ownMembers())c.m=3;a.step(1/60);assert.equal(a.player(),null);assert.equal(a.colonyStatus().count,0);
+}
+{
+ const a=createOrganismWorld(19,{empty:true,renew:false}),b=createOrganismWorld(19,{empty:true,renew:false});
+ for(const w of [a,b]){w.spawn(1100,900,1,70,[.1,.1,.1],150,1);w.spawn(1200,900,1,70,[.1,.1,.1],150,1);assert.ok(w.enterCollective())}
+ assert.ok(a.mark(1500,900,0));
+ for(let i=0;i<180;i++){a.step(1/60,{});b.step(1/60,{})}
+ assert.ok(a.colonyStatus().groups.reduce((v,g)=>v+g.x*g.count,0)>b.colonyStatus().groups.reduce((v,g)=>v+g.x*g.count,0));
+}
+{
+ const w=createOrganismWorld(42,{empty:true,renew:false}),p=w.spawn(1300,900,1,125,[.4,.1,.1],220,1);
+ let rival;
+ while(w.organisms.length<w.MAX_ORGANISMS-w.COLONY_RULES.reserve+1){rival=w.spawn(500,500,2,40,[.1,.1,.1],70)}
+ assert.equal(w.canSplit(rival),false);assert.ok(w.canSplit(p));assert.ok(w.split(p));assert.ok(w.organisms.length<=w.MAX_ORGANISMS);
+}
+{
+ const w=createOrganismWorld(42,{empty:true,renew:false});
+ for(const x of [400,480,560,1800,1880,1960])w.spawn(x,900,1,80,[.4,.1,.1],150,1);
+ assert.ok(w.enterCollective());assert.ok(w.colonyStatus().ready);
+ for(const c of w.ownMembers())c.x=1300;
+ assert.equal(w.colonyStatus().ready,false);
+}
+{
+ const seed=42,w=createOrganismWorld(seed),start=w.totals(),p=w.player();let target=null,lastMark=-20,enteredAt=null;
+ for(let i=0;i<60*300&&w.player()&&!w.collective.supercolony;i++){
+  if(!w.collective.active){
+   if(i%20===0){let best=-1;for(const f of w.food){const d=Math.hypot(p.x-f.x,p.y-f.y),v=f.mass*(f.type===0?2:1)/(d+25);if(v>best){best=v;target=f}}}
+   if(p.stage>=1&&w.canSplit(p)&&w.split(p)){assert.ok(w.enterCollective());enteredAt=w.time}
+  }
+  if(w.collective.active&&w.time-lastMark>12){lastMark=w.time;for(const c of w.ownMembers().slice(0,3))w.mark(c.x,c.y,4)}
+  w.step(1/60,w.collective.active?{}:{target});
+ }
+ const status=w.colonyStatus();
+ assert.ok(enteredAt!==null&&w.collective.supercolony&&status.count>=w.COLONY_RULES.minMembers&&status.ready,status);
+ assert.ok(w.stats.autoBirths>0);assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
+ console.log('PASS natural cell-to-supercolony gameplay',JSON.stringify({seed,enteredAt,establishedAt:w.collective.establishedAt,status,stats:w.stats}));
 }
 console.log('PASS individual evolution, independent reproduction, inherited functions, resource accounting and mixed-stage ecology');

@@ -182,6 +182,42 @@ with sync_playwright() as pw:
         pg.evaluate('window.lostFounder=core();core().m=3;advance(1/60,{});updateHUD()')
         assert pg.evaluate('world.collective.active&&core()&&core()!==window.lostFounder&&playing&&!dead')
         assert pg.locator('#count').inner_text()=='1'
+        # Exercise the electrical tool through the real toolbar and field.
+        # A controlled fixture isolates network logic from food/random motion.
+        pg.evaluate("""()=>{
+          world=createOrganismWorld(19,{empty:true,renew:false});playing=true;paused=false;dead=false;tissueView=false;
+          const a=world.spawn(1300,900,1,160,[.1,.1,.1],400,2),b=world.spawn(1410,900,1,80,[.1,.1,.1],50,1),c=world.spawn(1190,900,1,80,[.1,.1,.1],50,1),d=world.spawn(2400,900,1,80,[.1,.1,.1],100,1);
+          window.networkFixture={a,b,c,d};
+          window.pinNetwork=steps=>{for(let i=0;i<steps;i++){for(const [p,x] of [[a,1300],[b,1410],[c,1190],[d,2400]]){p.x=x;p.y=900;p.vx=p.vy=0}advance(1/60,{})}cam={x:1300,y:900};zoom=.53;render(world.time);updateHUD()};
+          select(0);cam={x:1300,y:900};zoom=.53;lightLayer.clear();updateHUD();render(world.time);
+        }""")
+        assert pg.locator('#pulse').is_hidden()
+        pg.click('#collective')
+        assert pg.locator('#pulse').is_visible()
+        pg.evaluate('pinNetwork(480)')
+        assert 'Распределённая сеть' in pg.locator('#network').inner_text()
+        assert pg.evaluate('world.coordination.shared>0')
+        pg.click('#pulse')
+        pg.mouse.click(width/2,height/2)
+        assert pg.evaluate('world.coordination.impulses===1')
+        pg.evaluate('pinNetwork(210)')
+        pg.mouse.click(width/2,height/2)
+        assert pg.evaluate('world.coordination.impulses===2')
+        pg.evaluate('pinNetwork(40)')
+        assert 'Нервный центр' in pg.locator('#network').inner_text()
+        assert pg.evaluate('world.coordinationStatus().counts.central===3 && networkFixture.d.pulseUntil<=world.time && networkFixture.b.pulseUntil>world.time')
+        if width in (1440,390,320):
+            pg.screenshot(path=str(args.output/f'nerve-centre-{width}.png'))
+        boxes={key:pg.locator(sel).bounding_box() for key,sel in {'stats':'.stats','bottom':'.bottom','mini':'.mini','top':'.top','state':'.state','right':'.right'}.items()}
+        for name,b in boxes.items():
+            assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(width,'network',name,b)
+        for a,b in [('stats','bottom'),('mini','bottom'),('mini','stats'),('top','right'),('state','top'),('state','right')]:
+            assert not intersects(boxes[a],boxes[b]),(width,'network',a,b,boxes)
+        pg.evaluate('networkFixture.a.m=3;pinNetwork(40)')
+        assert pg.evaluate('world.coordinationStatus().counts.central===0&&core()&&world.collective.active')
+        assert pg.locator('#pulse').is_hidden()
+        assert pg.evaluate('mode===0')
+        print('PASS colony network and pulse controls',width,height,flush=True)
         pg.click('#pause')
         assert pg.locator('#split').is_disabled()
         pg.click('#pause')
@@ -284,7 +320,7 @@ with sync_playwright() as pw:
       const status=world.colonyStatus(),totals=world.totals(),l=world.ledger,own=world.ownMembers();
       if(own.length){cam={x:own.reduce((v,c)=>v+c.x,0)/own.length,y:own.reduce((v,c)=>v+c.y,0)/own.length};zoom=.53}
       render(world.time);updateHUD();
-      return {enteredAt,establishedAt:world.collective.establishedAt,status,totals,stats:world.stats,paths:own.map(c=>specialization(c).id),dietBound:world.organisms.every(c=>c.traits.reduce((a,b)=>a+b,0)<=DIET_BUDGET+1e-10&&c.practice.length===7),
+      return {enteredAt,establishedAt:world.collective.establishedAt,status,totals,stats:world.stats,paths:own.map(c=>specialization(c).id),coordination:world.coordinationStatus(),dietBound:world.organisms.every(c=>c.traits.reduce((a,b)=>a+b,0)<=DIET_BUDGET+1e-10&&c.practice.length===7),
          massError:totals.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
          energyError:totals.energy-initial.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy};
     }""")

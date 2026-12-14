@@ -24,11 +24,12 @@ const $=id=>document.getElementById(id),cv=$("field"),ctx=cv.getContext("2d"),mi
 const waterCanvas=$("water"),waterCtx=waterCanvas.getContext("2d",{alpha:false}),vignetteCanvas=$("vignette"),vignetteCtx=vignetteCanvas.getContext("2d");let lastBackground=null;
 const {createOrganismWorld,STAGES,specialization,DIET_BUDGET}=OrganismWorld;
 let world=createOrganismWorld(42),tissueView=false,playing=false,paused=false,dead=false,mode=0,zoom=2.1,autoZoom=true,cam={x:world.W/2,y:world.H/2},view={w:innerWidth,h:innerHeight,dpr:1},pointer={x:0,y:0,down:false},keys=new Set(),last=0,acc=0,toastUntil=0,uiTime=0;
+let focusArea={height:view.h,y:view.h/2};
 const cols=["#a1ce71","#e79a76","#85b9da","#9bd3cc","#b18bd8","#cfca85","#b4a898"],names=["Фототрофия","Челюсти","Панцирь","Фильтрация","Паразитизм","Симбиоз","Покой"];
 const stageNames=["Клетка","Колониальный организм","Тканевый организм","Органное существо"];
 const signalIds=["attract","repel","feed","guard","grow","pulse"],signalColors=["#b3dfb2","#df9280","#a1ce71","#e79a76","#85b9da","#91d9e3"];
 $("traits").innerHTML=names.map((n,i)=>'<div class="trait"><span>'+n+'</span><b><i id="trait'+i+'" style="background:'+cols[i]+'"></i></b><span id="value'+i+'">0%</span></div>').join("")+'<div class="trait light-readout" title="Освещённость организма"><span>Свет</span><b><i id="lightbar"></i></b><span id="lightValue">0%</span></div>';
-function resize(){view={w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};cv.width=view.w*view.dpr;cv.height=view.h*view.dpr;waterCanvas.width=vignetteCanvas.width=cv.width;waterCanvas.height=vignetteCanvas.height=cv.height;lastBackground=null;vignetteCtx.setTransform(view.dpr,0,0,view.dpr,0,0);visualVignette(vignetteCtx)}
+function resize(){view={w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};focusArea={height:view.h,y:view.h/2};cv.width=view.w*view.dpr;cv.height=view.h*view.dpr;waterCanvas.width=vignetteCanvas.width=cv.width;waterCanvas.height=vignetteCanvas.height=cv.height;lastBackground=null;vignetteCtx.setTransform(view.dpr,0,0,view.dpr,0,0);visualVignette(vignetteCtx)}
 addEventListener("resize",resize);resize();
 const core=()=>world.player(),own=()=>world.organisms.filter(c=>c.team===1&&c.m>=4),regional=()=>world.collective.active?world.ownMembers().some(c=>c.stage>=1):!!core()&&core().stage>=1;
 function screen(x,y){return {x:(x-view.w/2)/zoom+cam.x,y:(y-view.h/2)/zoom+cam.y}}
@@ -44,7 +45,7 @@ $("collective").onclick=enterColony;
 function divide(){if(!playing||paused||dead||world.collective.active)return;const c=core();if(world.canSplit(c)&&world.split(c)){toast("Самостоятельное потомство");updateHUD()}}
 function fusionPair(){const c=core();if(!playing||paused||dead||!c||world.collective.active)return null;let best=null,d=Infinity;for(const p of own()){if(p===c)continue;const v=Math.hypot(p.x-c.x,p.y-c.y);if(v<d&&world.canFuse(c,p)){best=p;d=v}}return best}
 function fuse(){if(!playing||paused||dead||world.collective.active)return;const p=fusionPair();if(p&&world.fuse(core(),p)){toast("Слияние");updateHUD()}else toast("Нужно близкое существо своего вида и уровня",2000)}
-function select(n){if(n<0||n>=signalIds.length||(n===5&&!world.canPulse())||(n>=2&&!regional()))return;mode=n;signalIds.forEach((id,i)=>{$(id).classList.toggle("active",i===n);$(id).setAttribute("aria-pressed",String(i===n))})}
+function select(n){if(n<0||n>=signalIds.length||(n===5&&!world.canPulse())||(n>=2&&!regional()))return;const changed=mode!==n;mode=n;if(changed&&n===5&&playing)toast("Импульс · коснитесь зрелого организма; повторите после восстановления",2800);signalIds.forEach((id,i)=>{$(id).classList.toggle("active",i===n);$(id).setAttribute("aria-pressed",String(i===n))})}
 select(0);$("split").onclick=divide;$("fusion").onclick=fuse;$("attract").onclick=()=>select(0);$("repel").onclick=()=>select(1);$("feed").onclick=()=>select(2);$("guard").onclick=()=>select(3);$("grow").onclick=()=>select(4);$("pulse").onclick=()=>select(5);$("clear").onclick=()=>world.signals.splice(0);
 function placeSignal(p){if(!playing||paused||dead)return false;if(mode===5){const ok=world.pulse(p.x,p.y);if(!ok)toast("Нужен зрелый организм рядом, энергия и восстановление",2200);else{toast("Электрический импульс",1100);updateHUD()}return ok}if(!world.mark(p.x,p.y,mode))return false;const s=world.signals.at(-1),members=world.collective.active?world.ownMembers():[core()].filter(Boolean);if(members.length&&!members.some(c=>Math.hypot(c.x-s.x,c.y-s.y)<=s.radius))toast("Сигнал вне досягаемости");return true}
 cv.addEventListener("pointerdown",e=>{if(!playing||paused||dead)return;if(e.button===2||(e.button===0&&world.collective.active)){placeSignal(screen(e.clientX,e.clientY))}else if(e.button===0){pointer={x:e.clientX,y:e.clientY,down:true};cv.setPointerCapture(e.pointerId)}});
@@ -52,7 +53,7 @@ $("mini").addEventListener("pointerdown",e=>{if(!playing||paused||dead||![0,2].i
 $("mini").oncontextmenu=e=>e.preventDefault();
 cv.addEventListener("pointermove",e=>{pointer.x=e.clientX;pointer.y=e.clientY});
 cv.addEventListener("pointerup",()=>pointer.down=false);cv.addEventListener("pointercancel",()=>pointer.down=false);cv.oncontextmenu=e=>e.preventDefault();
-cv.addEventListener("wheel",e=>{e.preventDefault();autoZoom=false;zoom=Math.max(.22,Math.min(2.6,zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();autoZoom=false;zoom=Math.max(view.w<=560&&world.collective.active?.10:.22,Math.min(2.6,zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
 addEventListener("keydown",e=>{if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==="Escape"||e.code==="Space")toggle();if(e.code==="KeyT"){toggleInspection();return}if(!playing||paused||dead)return;if(e.code==="KeyC")enterColony();if(e.code==="KeyQ")divide();if(e.code==="KeyE")fuse();if(e.code==="Digit1")select(0);if(e.code==="Digit2")select(1);if(e.code==="Digit3")select(2);if(e.code==="Digit4")select(3);if(e.code==="Digit5")select(4);if(e.code==="Digit6")select(5);if(e.code==="KeyX")world.signals.splice(0);if(e.code==="KeyF")autoZoom=true});
 addEventListener("keyup",e=>keys.delete(e.code));addEventListener("blur",()=>{keys.clear();pointer.down=false});
 function input(){if(world.collective.active)return {};let c=core();if(!c)return {};let x=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),y=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));return x||y?{target:{x:c.x+x*100,y:c.y+y*100}}:pointer.down?{target:screen(pointer.x,pointer.y)}:{manualIdle:true}}
@@ -137,17 +138,34 @@ function updateHUD(){
  for(const p of world.organisms){mini.fillStyle=p.id===c?.id&&!group?"#e2ffcf":p.team===1?"#9acfa1":mixedColor(p.traits);mini.beginPath();mini.arc(p.x/world.W*300,p.y/world.H*208,p.id===c?.id?3.5:1.4+p.stage*.45,0,Math.PI*2);mini.fill()}
  for(const s of world.signals){mini.strokeStyle=rgba(signalColors[s.type],.85);mini.lineWidth=1.5;mini.beginPath();mini.arc(s.x/world.W*300,s.y/world.H*208,4,0,Math.PI*2);mini.stroke()}
  const lastSignal=world.signals.at(-1);if(lastSignal){mini.strokeStyle=rgba(signalColors[lastSignal.type],.35);mini.lineWidth=1;mini.setLineDash([4,3]);mini.beginPath();mini.ellipse(lastSignal.x/world.W*300,lastSignal.y/world.H*208,lastSignal.radius/world.W*300,lastSignal.radius/world.H*208,0,0,Math.PI*2);mini.stroke();mini.setLineDash([])}
+ // On a narrow display the readouts occupy the bottom of the scene. The
+ // camera follows the free playfield rather than placing the body under them.
+ if(playing&&view.w<=560){const top=68,bottom=Math.max(top+80,Math.min(view.h,document.querySelector(".stats").getBoundingClientRect().top-12));focusArea={height:bottom-top,y:(top+bottom)/2}}else focusArea={height:view.h,y:view.h/2};
  mini.lineWidth=1;mini.strokeStyle="#b8d2ba88";mini.strokeRect((cam.x-view.w/zoom/2)/world.W*300,(cam.y-view.h/zoom/2)/world.H*208,view.w/zoom/world.W*300,view.h/zoom/world.H*208);
 }
 let lastDraw=null,lastHUD=null;
 function needsRender(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,world.signals.length,world.coordination.impulses,view];if(lastDraw&&next.every((v,i)=>v===lastDraw[i]))return false;lastDraw=next;return true}
 function needsHUD(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,mode,world.signals.length,view,playing,paused,dead];if(lastHUD&&next.every((v,i)=>v===lastHUD[i]))return false;lastHUD=next;return true}
 function advance(dt,command){const stage=core()?.stage,established=world.collective.supercolony;world.step(dt,command);const c=core();if(playing&&c&&!world.collective.active&&c.stage!==stage){toast("Эволюция · "+stageNames[c.stage],2600);updateHUD()}if(playing&&!established&&world.collective.supercolony){toast("Сверхколония сформирована",4200);updateHUD()}}
+function updateCamera(dt,c){
+ const k=1-Math.exp(-dt*3),zoomK=1-Math.exp(-dt*1.5),mobile=playing&&view.w<=560,area=mobile?focusArea:{height:view.h,y:view.h/2};
+ if(world.collective.active){
+  const members=world.ownMembers(),dx=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),dy=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));
+  if(dx||dy){autoZoom=false;const speed=480*dt/zoom/Math.max(1,Math.hypot(dx,dy));cam.x=Math.max(0,Math.min(world.W,cam.x+dx*speed));cam.y=Math.max(0,Math.min(world.H,cam.y+dy*speed));return}
+  if(!autoZoom||!members.length)return;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of members){const radius=world.r(p)*1.5+50;minX=Math.min(minX,p.x-radius);maxX=Math.max(maxX,p.x+radius);minY=Math.min(minY,p.y-radius);maxY=Math.max(maxY,p.y+radius)}
+  const desired=Math.max(mobile?.10:.22,Math.min(1.35,view.w*.75/(maxX-minX),area.height*(mobile?.88:.63)/(maxY-minY)));
+  zoom+=(desired-zoom)*zoomK;const targetX=(minX+maxX)/2,targetY=(minY+maxY)/2+(view.h/2-area.y)/zoom;
+  cam.x+=(targetX-cam.x)*k;cam.y+=(targetY-cam.y)*k;
+ }else{
+  if(autoZoom){const radius=world.r(c)*(c.stage?1.5:1.1),desired=playing?Math.max(.22,Math.min(2.1,view.w*.15/radius,area.height*(mobile?.28:.18)/radius)):2.8;zoom+=(desired-zoom)*zoomK}
+  const targetX=c.x-(playing?0:view.w*.23/zoom),targetY=c.y+(view.h/2-area.y)/zoom;cam.x+=(targetX-cam.x)*k;cam.y+=(targetY-cam.y)*k;
+ }
+}
 function frame(now){
  const dt=Math.min(.1,(now-(last||now))/1000);last=now;
  if(!paused&&!dead){acc+=dt;while(acc>=1/60){advance(1/60,playing?input():{manualIdle:true});acc-=1/60}const c=core();
-  if(c&&world.collective.active){const members=world.ownMembers(),dx=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),dy=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));if(dx||dy){autoZoom=false;const speed=480*dt/zoom/Math.max(1,Math.hypot(dx,dy));cam.x=Math.max(0,Math.min(world.W,cam.x+dx*speed));cam.y=Math.max(0,Math.min(world.H,cam.y+dy*speed))}else if(autoZoom){let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of members){const radius=world.r(p)*1.5+50;minX=Math.min(minX,p.x-radius);maxX=Math.max(maxX,p.x+radius);minY=Math.min(minY,p.y-radius);maxY=Math.max(maxY,p.y+radius)}const k=1-Math.exp(-dt*3),targetX=(minX+maxX)/2,targetY=(minY+maxY)/2,desired=Math.max(.22,Math.min(1.35,view.w*.75/(maxX-minX),view.h*.63/(maxY-minY)));cam.x+=(targetX-cam.x)*k;cam.y+=(targetY-cam.y)*k;zoom+=(desired-zoom)*(1-Math.exp(-dt*1.5))}}
-  else if(c){const k=1-Math.exp(-dt*3),targetX=c.x-(playing?0:view.w*.23/zoom);cam.x+=(targetX-cam.x)*k;cam.y+=(c.y-cam.y)*k;if(autoZoom){const radius=world.r(c)*(c.stage?1.5:1.1),desired=playing?Math.max(.22,Math.min(2.1,view.w*.15/radius,view.h*.18/radius)):2.8;zoom+=(desired-zoom)*(1-Math.exp(-dt*1.5))}}
+  if(c)updateCamera(dt,c);
   else if(playing){dead=true;$("menuTitle").textContent=world.collective.active?"Колония погибла":"Организм погиб";$("start").textContent="Начать заново";$("menu").hidden=false;updateHUD()}}
  if(needsRender())render(world.time);if(now-uiTime>100){if(needsHUD())updateHUD();uiTime=now}if(now>toastUntil)$("message").classList.remove("show");requestAnimationFrame(frame)
 }

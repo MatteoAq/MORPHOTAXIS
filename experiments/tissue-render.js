@@ -333,7 +333,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
   const single=a.regions.size===1&&a.regions.values().next().value.bonds.length===a.bonds.length,step=single?organContourPitch(a.parts,zoom,organSizes.get(a.parts[0].renderOrganKey)||1,viewMode):3;
   const display=q=>q&&!viewMode?membraneLOD(q,zoom,count):q,shape=display(outline('team'+team,a.parts,a.bonds,step));if(!shape)continue;const pigments=[],base=team===1?[23,61,58]:[32,50,55],border=team===1?[195,236,205]:[89,121,119];
   for(const [key,r] of a.regions){regions++;const q=a.regions.size===1&&r.parts.length===a.parts.length&&r.bonds.length===a.bonds.length?shape:outline('region'+team+key,r.parts,r.bonds);if(!q)continue;const traits=r.traits.map(v=>v/r.mass),color=viewMode?palette[r.role]||palette[1]:physiologyColor({traits}),energy=clamp(r.energy/(r.mass*2.7),0,1),strength=.28+.30*energy;const c=color.map((v,i)=>Math.round(base[i]*(1-strength)+v*strength));pigments.push({shape:q,colors:[c.map(v=>Math.min(255,v+15)),c,c.map(v=>Math.round(v*.65))]})}
-  if(!gpu||!gpu.render(ctx,camera,viewport,shape,pigments,base,border)){
+  if(!gpu||!gpu.render(ctx,camera,viewport,shape,pigments,base,border,team===1?2.25:1.5)){
    ctx.fillStyle=team===1?'#173d3a':'#203237';ctx.fill(shape.path);
    for(const r of pigments){const q=r.shape,grad=ctx.createLinearGradient(q.x0,q.y0,q.x1,q.y1);grad.addColorStop(0,rgb(r.colors[0]));grad.addColorStop(.55,rgb(r.colors[1]));grad.addColorStop(1,rgb(r.colors[2]));ctx.fillStyle=grad;ctx.fill(q.path)}
    ctx.strokeStyle=rgb(border);ctx.lineWidth=(team===1?2.25:1.5)/zoom;ctx.stroke(shape.path);

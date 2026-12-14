@@ -28,7 +28,7 @@ function paintOrganism(b,c,r,v,n,shape,detail,own,inspect,z,t){
   }
   if(stage===3&&hunt>photo){b.beginPath();b.moveTo(-r*.76,-r*.10);b.quadraticCurveTo(-r*1.35,-r*.33,-r*1.22,0);b.quadraticCurveTo(-r*1.35,r*.33,-r*.76,r*.10);b.closePath();b.fillStyle=color(29);b.fill();b.stroke()}
  }
- body(1);const g=b.createRadialGradient(-r*.31,-r*.37,r*.035,0,0,r*1.23);g.addColorStop(0,color(46));g.addColorStop(.52,color(27));g.addColorStop(1,color(12));b.fillStyle=g;b.fill();b.lineWidth=own?Math.max(1.4/z,r*.022):line;b.strokeStyle=own?'#c3efcf':color(62,.88);b.stroke();
+ body(1);const g=b.createRadialGradient(-r*.31,-r*.37,r*.035,0,0,r*1.23);g.addColorStop(0,color(46));g.addColorStop(.52,color(27));g.addColorStop(1,color(12));b.fillStyle=g;b.fill();b.lineWidth=own?Math.max(1.4/z,r*.022):line;b.strokeStyle=c.team===1?'#c3efcf':color(62,.88);b.stroke();
  if(detail>.035){
   b.save();body(.98);b.clip();
   body(.89);b.strokeStyle=color(72,.22+.18*armor);b.lineWidth=r*.023;b.stroke();
@@ -58,7 +58,7 @@ function visualOrganism(c,t){
  if(organismArtWorld!==world){organismArtWorld=world;organismArt.clear();organismArtPixels=0;organismArtSweep=-Infinity}
  if(t-organismArtSweep>1){organismArtSweep=t;for(const [id,q] of organismArt)if(t-q.seen>1.5){organismArtPixels-=q.size*q.size;organismArt.delete(id)}}
  if(c.stage===0){visualCell(c,t);return}
- const r=world.r(c),v=c.traits,n=c.niche,own=c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity);let shape;
+ const r=world.r(c),v=c.traits,n=c.niche,own=!world.collective?.active&&c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity);let shape;
  // A cache hit needs only its image transform. Calculate the exact contour
  // on demand for direct painting, cache refresh, inspection or live damage.
  const geometry=()=>shape||(shape=organismShape(c,morph.v,morph.n));

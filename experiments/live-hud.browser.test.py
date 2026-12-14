@@ -36,11 +36,19 @@ with sync_playwright() as pw:
                 for(let i=0;i<data.length;i+=4)if(data[i+3]){if(i/4%300<150){own++;if(data[i+3]>180)bright++}else foreign++}
                 return {own,foreign,bright};
               }
-              return {zero:draw(0),half:draw(81),full:draw(162),lowZoom:draw(162,.1)};
+              const reserves={zero:draw(0),half:draw(81),full:draw(162),lowZoom:draw(162,.1)};
+              // A single visible lobe of a 500-member organ must use the
+              // full organ size, even if its other members are off-screen.
+              const mature=Array.from({length:500},(_,id)=>TissueRender.geometry({id,x:id?10000+id*40:85,y:100,mass:22,energy:40,team:1,role:0,organ:0,rx:19,ry:19,angle:0}));
+              const g=new Map(mature.map(q=>[q.p.id,q])),visible=q=>q.x<300;
+              function large(inspect,z){ctx.clearRect(0,0,300,200);__energyTest(ctx,g,visible,z,inspect);const d=ctx.getImageData(0,0,300,200).data;let pixels=0;for(let i=3;i<d.length;i+=4)if(d[i])pixels++;return pixels}
+              return {...reserves,matureOverview:large(false,1.2),matureInspection:large(true,1.2),matureClose:large(false,3)};
             }""")
             assert reserve_pixels['zero']['own']>0 and reserve_pixels['zero']['bright']==0,reserve_pixels
             assert reserve_pixels['full']['bright']>reserve_pixels['half']['bright']>0,reserve_pixels
-            assert all(x['foreign']==0 for x in reserve_pixels.values()),reserve_pixels
+            assert all(reserve_pixels[k]['foreign']==0 for k in ['zero','half','full','lowZoom']),reserve_pixels
+            assert reserve_pixels['matureOverview']==0,reserve_pixels
+            assert reserve_pixels['matureInspection']>0 and reserve_pixels['matureClose']>0,reserve_pixels
             assert reserve_pixels['lowZoom']['own']==0,reserve_pixels
             print('PASS spatial energy reserve pixels',json.dumps(reserve_pixels),flush=True)
         assert pg.locator('#inspect').is_hidden()

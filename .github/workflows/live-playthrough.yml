@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/live-playthrough.yml'
       - 'experiments/live-playthrough.browser.py'
+      - 'experiments/tissue-world.js'
+      - 'experiments/tissue-render.js'
+      - 'experiments/live-transition.js'
+      - 'experiments/live.html'
+      - 'sim.js'
   workflow_dispatch:
 permissions:
   contents: read

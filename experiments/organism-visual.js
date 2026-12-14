@@ -58,25 +58,28 @@ function visualOrganism(c,t){
  if(organismArtWorld!==world){organismArtWorld=world;organismArt.clear();organismArtPixels=0;organismArtSweep=-Infinity}
  if(t-organismArtSweep>1){organismArtSweep=t;for(const [id,q] of organismArt)if(t-q.seen>1.5){organismArtPixels-=q.size*q.size;organismArt.delete(id)}}
  if(c.stage===0){visualCell(c,t);return}
- const r=world.r(c),v=c.traits,n=c.niche,own=c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity),shape=organismShape(c,morph.v,morph.n);
+ const r=world.r(c),v=c.traits,n=c.niche,own=c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity);let shape;
+ // A cache hit needs only its image transform. Calculate the exact contour
+ // on demand for direct painting, cache refresh, inspection or live damage.
+ const geometry=()=>shape||(shape=organismShape(c,morph.v,morph.n));
  ctx.save();ctx.translate(c.x,c.y);ctx.rotate(morph.heading);
- if(scale<8){ctx.beginPath();ctx.ellipse(0,0,r*shape.elong,r*shape.width,0,0,Math.PI*2);ctx.fillStyle='hsl('+visualPalette(c)+',40%,28%)';ctx.fill();ctx.strokeStyle='hsl('+visualPalette(c)+',40%,61%)';ctx.lineWidth=1/zoom;ctx.stroke();ctx.restore();return}
+ if(scale<8){ctx.beginPath();ctx.ellipse(0,0,r*geometry().elong,r*geometry().width,0,0,Math.PI*2);ctx.fillStyle='hsl('+visualPalette(c)+',40%,28%)';ctx.fill();ctx.strokeStyle='hsl('+visualPalette(c)+',40%,61%)';ctx.lineWidth=1/zoom;ctx.stroke();ctx.restore();return}
  const px=Math.ceil(zoom*view.dpr*16)/16,size=Math.ceil(r*3.1*px/16)*16,inspect=own&&tissueView;
  let art=organismArt.get(c.id);const budget=10000000;
- if(own||size>768||organismArtPixels-(art?art.size*art.size:0)+size*size>budget){paintOrganism(ctx,c,r,morph.v,morph.n,shape,detail,own,inspect,zoom,t)}
+ if(own||size>768||organismArtPixels-(art?art.size*art.size:0)+size*size>budget){paintOrganism(ctx,c,r,morph.v,morph.n,geometry(),detail,own,inspect,zoom,t)}
  else{
   const changed=!art||art.stage!==c.stage||art.size!==size||Math.abs(art.px-px)>.0001||Math.abs(art.r-r)*zoom>.9||Math.abs(art.detail-detail)>.08||morph.v.some((v,i)=>Math.abs(v-art.v[i])>.035)||morph.n.some((v,i)=>Math.abs(v-art.n[i])>.07)||c.tissue.some((v,i)=>Math.abs(v-art.functions[i])>.075)||t>=art.due;
   if(changed){const fresh=!art;if(fresh){const canvas=document.createElement('canvas');art={canvas,bc:canvas.getContext('2d')};organismArt.set(c.id,art)}
    if(art.size!==size){organismArtPixels+=size*size-(art.size||0)**2;art.canvas.width=art.canvas.height=size}
-   const bc=art.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);paintOrganism(bc,c,r,morph.v,morph.n,shape,detail,false,false,zoom,t);
+   const bc=art.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);paintOrganism(bc,c,r,morph.v,morph.n,geometry(),detail,false,false,zoom,t);
    Object.assign(art,{size,px,r,detail,stage:c.stage,v:morph.v.slice(),n:morph.n.slice(),functions:c.tissue.slice(),due:t+(fresh?.22+.45*(c.id%23)/23:.62)})
   }
   art.seen=t;const d=art.size/art.px;ctx.drawImage(art.canvas,-d/2,-d/2,d,d);
  }
- if(c.damage>.1||c.chemical[1]>.08){organismMembrane(ctx,shape.points,r,1.035);ctx.strokeStyle=c.damage>.1?rgba('#f0a58c',Math.min(1,c.damage*.85)):rgba('#85b9da',c.chemical[1]);ctx.lineWidth=2/zoom;ctx.stroke()}
+ if(c.damage>.1||c.chemical[1]>.08){organismMembrane(ctx,geometry().points,r,1.035);ctx.strokeStyle=c.damage>.1?rgba('#f0a58c',Math.min(1,c.damage*.85)):rgba('#85b9da',c.chemical[1]);ctx.lineWidth=2/zoom;ctx.stroke()}
  if(own){
   // Readable reserve curve follows the actual elongated body, not a huge circle.
-  const reserve=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),rx=r*shape.elong*1.17+3/zoom,ry=r*shape.width*1.17+3/zoom,start=-Math.PI*.83,end=start+Math.PI*1.30;
+  const reserve=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),rx=r*geometry().elong*1.17+3/zoom,ry=r*geometry().width*1.17+3/zoom,start=-Math.PI*.83,end=start+Math.PI*1.30;
   ctx.strokeStyle='#bdeede40';ctx.lineWidth=1.3/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,end);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,start+(end-start)*reserve);ctx.stroke();
  }
  ctx.restore();

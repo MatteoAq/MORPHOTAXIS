@@ -188,6 +188,33 @@ function createTissueWorld(model,environment={}){
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
  const food=(environment.food||[]).map(p=>({...p}));
+ // Living imports retain the cellular environment's renewal policy and RNG
+ // checkpoint. Closed test worlds remain closed unless explicitly enabled.
+ const nutrientRenewal=environment.nutrientRenewal===true;
+ let nutrientRandomState=Number.isInteger(environment.nutrientRandomState)?environment.nutrientRandomState>>>0:42;
+ const nutrientRand=()=>((nutrientRandomState=(Math.imul(nutrientRandomState,1664525)+1013904223)>>>0)/4294967296);
+ const nutrientStats={spawned:0,spawnedMass:0,consumedMass:0,byType:[0,0,0]};
+ function pellet(x,y,type){
+  const mass=1.5+nutrientRand()*2,phase=nutrientRand()*6.28;
+  food.push({x,y,type,mass,phase});nutrientStats.spawned++;nutrientStats.spawnedMass+=mass;nutrientStats.byType[type]++;
+ }
+ function renew(){
+  const type=Math.floor(nutrientRand()*3);
+  if(type===0&&nutrientRand()<.72&&lights.length){
+   const l=lights[Math.floor(nutrientRand()*lights.length)],a=nutrientRand()*Math.PI*2,d=Math.sqrt(nutrientRand())*l.r;
+   pellet(clamp(l.x+Math.cos(a)*d,0,W),clamp(l.y+Math.sin(a)*d,0,H),0);
+  }else if(type===2&&nutrientRand()<.65){
+   const x=nutrientRand()<.5?W*.18:W*.83;
+   pellet(clamp(x+(nutrientRand()-.5)*W*.25,0,W),nutrientRand()*H,2);
+  }else pellet(nutrientRand()*W,nutrientRand()*H,type);
+ }
+ function replenishFood(dt){
+  if(!nutrientRenewal)return;
+  // The target follows represented cells rather than the number of patches.
+  const equivalent=patches.reduce((sum,p)=>sum+(p.mass>0?p.count:0),0);
+  const rate=Math.min(55,Math.max(0,(Math.min(850,560+equivalent*.65)-food.length)*.13));
+  for(let n=rate*dt;n>0;n--)if(nutrientRand()<Math.min(1,n))renew();
+ }
  const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0,predationWaste:0,predationEnergy:0};
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
  const growthStats={births:0,ownBirths:0,blocked:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
@@ -425,7 +452,7 @@ function createTissueWorld(model,environment={}){
   }
  }
  function absorb(p,f,take){
-  f.mass-=take;const gain=take*.82,energy=take*[4.6,6.8,1.3][f.type];p.mass+=gain;p.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
+  f.mass-=take;nutrientStats.consumedMass+=take;const gain=take*.82,energy=take*[4.6,6.8,1.3][f.type];p.mass+=gain;p.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
   if(p.intake)p.intake[f.type]+=take;
   for(let i=0;i<3;i++)p.traits[i]=clamp(p.traits[i]+(i===f.type?.017:-.0045)*take/Math.max(1,p.count),0,1);
  }
@@ -483,13 +510,14 @@ function createTissueWorld(model,environment={}){
   }
   for(const p of patches){p.x=clamp(p.x,0,W);p.y=clamp(p.y,0,H)}
   for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
+  replenishFood(dt);
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
   resolveContacts(dt);
   differentiate(dt);if(time>=nextOrgans){nextOrgans=time+.5;updateOrgans()}
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,nutrientStats,nutrientRenewal,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

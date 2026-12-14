@@ -88,7 +88,7 @@ function createOrganismWorld(seed=42,options={}){
  function updateCoordination(){
   if(!collective.active||time-coordination.lastSample<.5)return;
   const dt=time-coordination.lastSample;coordination.lastSample=time;
-  const members=ownMembers(),byId=new Map(members.map(c=>[c.id,c])),adj=new Map(members.map(c=>[c.id,[]]));
+  const members=ownMembers(),adj=new Map(members.map(c=>[c.id,[]]));
   const links=[];for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++){
    const a=members[i],b=members[j];
    if(dist(a,b)>Math.min(260,r(a)+r(b)+100))continue;
@@ -97,7 +97,6 @@ function createOrganismWorld(seed=42,options={}){
   // An impulse travels one physical link per sample, cannot jump territory,
   // and expires. Every receiving organism pays for electrical activity.
   coordination.waves=coordination.waves.filter(w=>w.until>time);
-  const activated=new Set();
   for(const wave of coordination.waves){
    const seen=new Set(wave.received),next=[];
    for(const id of wave.received)for(const c of adj.get(id)||[]){
@@ -105,7 +104,7 @@ function createOrganismWorld(seed=42,options={}){
     const cost=Math.max(.15,c.m*.002);
     if(c.energy<cost+c.m*.20)continue;
     c.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost;
-    c.pulseUntil=Math.max(c.pulseUntil,time+2);next.push(c.id);activated.add(c.id);
+    c.pulseUntil=Math.max(c.pulseUntil,time+2);next.push(c.id);
    }
    wave.received.push(...next);
   }
@@ -156,7 +155,9 @@ function createOrganismWorld(seed=42,options={}){
   coordination.links=links;coordination.groups=groups;
  }
  function coordinationStatus(){
-  const counts={decentralized:0,distributed:0,central:0};for(const g of coordination.groups)counts[g.mode]+=g.ids.length;
+  const counts={decentralized:0,distributed:0,central:0},live=new Set(ownMembers().map(c=>c.id)),covered=new Set();
+  for(const g of coordination.groups){for(const id of g.ids)if(live.has(id)){counts[g.hub!==null&&!live.has(g.hub)?'distributed':g.mode]++;covered.add(id)}}
+  counts.decentralized+=live.size-covered.size;
   const order=['central','distributed','decentralized'].sort((a,b)=>counts[b]-counts[a]);
   const mode=counts[order[0]]?order[0]:'decentralized';
   return {mode,counts,groups:coordination.groups,links:coordination.links,impulses:coordination.impulses,transfers:coordination.transfers,shared:coordination.shared,spent:coordination.spent};

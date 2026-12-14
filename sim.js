@@ -23,7 +23,7 @@ function createWorld(seed=42){
  function census(){
   const populations=new Map();
   for(const c of cells){if(c.m<4)continue;let p=populations.get(c.team);if(!p){p={team:c.team,count:0,mass:0,mean:Array(7).fill(0),generation:0,founders:new Set()};populations.set(c.team,p)}
-   p.count++;p.mass+=c.m;p.generation=Math.max(p.generation,c.generation);p.founders.add(c.founder);
+   p.count++;p.mass+=c.m;p.generation=Math.max(p.generation,c.generation);for(const founder of c.founders||[c.founder])p.founders.add(founder);
    [...c.traits,...c.niche].forEach((v,i)=>p.mean[i]+=v*c.m);
   }
   return [...populations.values()].map(p=>({...p,mean:p.mean.map(v=>v/p.mass),founders:p.founders.size})).sort((a,b)=>a.team-b.team);
@@ -51,7 +51,7 @@ function createWorld(seed=42){
   }return best;
  }
  function split(c,angle){
-  if(c.m<39||c.energy<24||c.cd>0||neighbors(c).length>=3||cells.length>=MAX_CELLS)return null;
+  if(!cells.includes(c)||c.m<39||c.energy<24||c.cd>0||neighbors(c).length>=3||cells.length>=MAX_CELLS)return null;
   if(angle===undefined)angle=growthAngle(c);
   c.m*=.5;c.energy*=.5;c.cd=8;
   const d=r(c)*.85, n=cell(clamp(c.x+Math.cos(angle)*d*2,0,W),clamp(c.y+Math.sin(angle)*d*2,0,H),c.team,c.m,c.traits,c.energy);
@@ -60,17 +60,25 @@ function createWorld(seed=42){
   n.tissue=c.tissue.map(v=>v*.7);n.demand=c.demand*.5;n.parent=c.id;n.founder=c.founder;n.generation=c.generation+1;c.births++;
   const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
   n.traits=n.traits.map((v,i)=>v*.8+n.genome[i]*.2);n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
-  Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});links.push({a:c.id,b:n.id,flow:0,rest:1.04,strain:0,stress:0});
+  Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});if(c.founders){n.founders=c.founders.slice();lineages.get(n.id).founders=n.founders.slice()}links.push({a:c.id,b:n.id,flow:0,rest:1.04,strain:0,stress:0});
   if(c.team===1){stats.divisions++;if(cells.filter(p=>p.team===1&&p.m>=4).length>=3)colonyEstablished=true} return n;
  }
  function fuse(a,b){
-  if(a===b||a.team!==b.team||a.cd>0||b.cd>0||dist(a,b)>r(a)+r(b)+7||a.m+b.m>180)return false;
+  if(!a||!b||a===b||!cells.includes(a)||!cells.includes(b)||a.m<4||b.m<4||a.team!==b.team||a.cd>0||b.cd>0||dist(a,b)>r(a)+r(b)+7||a.m+b.m>180)return false;
   const future=new Set([...neighbors(a),...neighbors(b)].filter(c=>c!==a&&c!==b).map(c=>c.id));if(future.size>3)return false;
   const mass=a.m+b.m;
   a.x=(a.x*a.m+b.x*b.m)/mass;a.y=(a.y*a.m+b.y*b.m)/mass;
   a.traits=a.traits.map((v,i)=>(v*a.m+b.traits[i]*b.m)/mass);
-  a.adapt=a.adapt.map((v,i)=>(v*a.m+b.adapt[i]*b.m)/mass);a.roles=a.roles.map((v,i)=>(v*a.m+b.roles[i]*b.m)/mass);a.niche=a.niche.map((v,i)=>(v*a.m+b.niche[i]*b.m)/mass);a.experience=a.experience.map((v,i)=>(v*a.m+b.experience[i]*b.m)/mass);a.genome=a.genome.map((v,i)=>(v*a.m+b.genome[i]*b.m)/mass);a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.tissue=a.tissue.map((v,i)=>(v*a.m+b.tissue[i]*b.m)/mass);a.solarCredit+=b.solarCredit;a.host=0;a.partner=0;a.m=mass;a.energy+=b.energy;a.cd=5;b.m=0;
+  a.adapt=a.adapt.map((v,i)=>(v*a.m+b.adapt[i]*b.m)/mass);a.roles=a.roles.map((v,i)=>(v*a.m+b.roles[i]*b.m)/mass);a.niche=a.niche.map((v,i)=>(v*a.m+b.niche[i]*b.m)/mass);a.experience=a.experience.map((v,i)=>(v*a.m+b.experience[i]*b.m)/mass);a.genome=a.genome.map((v,i)=>(v*a.m+b.genome[i]*b.m)/mass);a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.tissue=a.tissue.map((v,i)=>(v*a.m+b.tissue[i]*b.m)/mass);a.solarCredit+=b.solarCredit;a.host=0;a.partner=0;a.m=mass;a.energy+=b.energy;a.cd=5;
+  a.founders=[...new Set([...(a.founders||[a.founder]),...(b.founders||[b.founder])])];a.generation=Math.max(a.generation,b.generation);
+  Object.assign(lineages.get(a.id),{founders:a.founders.slice(),generation:a.generation});
+  const retired=lineages.get(b.id);if(retired){retired.dead=time;retired.mergedInto=a.id}
+  b.m=0;b.energy=0;cells.splice(cells.indexOf(b),1);
+  for(const c of cells){if(c.host===b.id||c.host===a.id)c.host=0;if(c.partner===b.id||c.partner===a.id)c.partner=0}
   for(const l of links){if(l.a===b.id)l.a=a.id;if(l.b===b.id)l.b=a.id}
+  const seen=new Set();for(let i=links.length-1;i>=0;i--){const l=links[i],key=Math.min(l.a,l.b)*100000000+Math.max(l.a,l.b);if(l.a===l.b||seen.has(key))links.splice(i,1);else seen.add(key)}
+  const byId=new Map(cells.map(c=>[c.id,c]));for(const c of cells)c.degree=0;for(const l of links){const x=byId.get(l.a),y=byId.get(l.b);if(x&&y){x.degree++;y.degree++}}
+  topology();functionalRegions();
   if(a.team===1){stats.fusions++;if(cells.filter(p=>p.team===1&&p.m>=4).length<3)colonyEstablished=false}return true;
  }
  function physiology(c,dt,light,speed,k=1-Math.exp(-dt/22)){

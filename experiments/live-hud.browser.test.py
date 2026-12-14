@@ -33,7 +33,7 @@ with sync_playwright() as pw:
         }""",fixture)
         assert pg.locator('#inspect').is_visible()
         assert pg.locator('#split').is_hidden()
-        assert pg.locator('#fusion').is_hidden()
+        assert pg.locator('#fusion').is_visible()
         assert pg.locator('#countLabel').inner_text()=='Ткани'
         pg.click('#guard')
         assert pg.locator('#guard').get_attribute('aria-pressed')=='true'
@@ -135,6 +135,20 @@ with sync_playwright() as pw:
         assert layout['val']==f'{reserve}%',layout
         pg.evaluate('for(const p of own())p.energy=p.mass*.1;updateHUD()')
         assert pg.locator('#energyTrack').evaluate("e=>e.classList.contains('low')")
+        # A controlled nearby pair tests the real action without depending
+        # on whether the random mature fixture happens to contain one.
+        pg.evaluate("""()=>{
+          const mk=(id,x)=>({id,x,y:900,team:1,angle:0,rx:30,ry:30,role:1,count:3,mass:60,energy:100,traits:[.3,.2,.1],tissue:[0,.8,0,0],members:[id]});
+          world=TissueWorld.createTissueWorld({patches:[mk(0,1000),mk(1,1040)],edges:[{a:0,b:1,count:1,conductance:1}]},{food:[],lights:[]});
+          live={stage:'tissue',current:world,step:dt=>{world.step(dt);return false}};
+          cam={x:1020,y:900};paused=false;tissueView=false;updateHUD();
+        }""")
+        assert pg.locator('#fusion').is_enabled()
+        if width<=500:pg.tap('#fusion')
+        else:pg.keyboard.press('e')
+        assert pg.evaluate('world.fusionStats.ownFusions===1&&own().length===1&&own()[0].mass===120&&own()[0].energy===200')
+        assert pg.locator('#count').inner_text()=='1'
+        assert pg.locator('#fusion').is_disabled()
         pg.click('#restart')
         assert pg.evaluate('!paused&&!macro()&&!tissueView&&playing')
         assert pg.locator('#inspect').is_hidden()

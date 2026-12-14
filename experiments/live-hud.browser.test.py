@@ -68,10 +68,49 @@ with sync_playwright() as pw:
         assert pg.evaluate('world.signals.length===1&&world.signals[0].type===0&&world.signals[0].radius===650')
         assert not pg.locator('#message').evaluate("e=>e.classList.contains('show')")
         pg.click('#clear')
+        original=pg.evaluate('({energy:own().map(p=>p.energy),phot:own().map(p=>p.traits[0]),lights:world.lights.map(l=>({...l}))})')
+        def own_mark():
+            mx=box['x']+box['width']*ownPoint['x']
+            my=box['y']+box['height']*ownPoint['y']
+            if width<=500:pg.touchscreen.tap(mx,my)
+            else:pg.mouse.click(mx,my)
+        pg.evaluate('for(const p of own())p.energy=p.mass*.1;updateHUD()')
+        pg.click('#grow')
+        own_mark()
+        assert pg.evaluate('world.signals.length===1&&world.signals[0].type===4')
+        assert '60%' in pg.locator('#message').inner_text()
+        message=pg.locator('#message').bounding_box()
+        assert message['x']>=0 and message['x']+message['width']<=width,message
+        for selector in ['.stats','.bottom','.mini','.state','.right','.top']:
+            rect=pg.locator(selector).bounding_box()
+            assert message['x']+message['width']<=rect['x'] or rect['x']+rect['width']<=message['x'] or message['y']+message['height']<=rect['y'] or rect['y']+rect['height']<=message['y'],(selector,message,rect)
+        pg.click('#clear')
+        pg.evaluate('for(const p of own())p.energy=p.mass*2;$("message").classList.remove("show")')
+        own_mark()
+        assert not pg.locator('#message').evaluate("e=>e.classList.contains('show')")
+        pg.click('#clear')
+        pg.evaluate('for(const p of own())p.traits[0]=.8;world.lights.splice(0);$("message").classList.remove("show");updateHUD()')
+        assert pg.locator('#lightValue').inner_text()=='0%'
+        assert pg.locator('#lightValue').evaluate("e=>e.classList.contains('low-light')")
+        pg.click('#feed')
+        own_mark()
+        assert pg.evaluate('world.signals.length===1&&world.signals[0].type===2')
+        assert 'ослабляет движение к свету' in pg.locator('#message').inner_text()
+        pg.click('#clear')
+        pg.evaluate('world.lights.push({x:own()[0].x,y:own()[0].y,r:10000});$("message").classList.remove("show");updateHUD()')
+        assert not pg.locator('#lightValue').evaluate("e=>e.classList.contains('low-light')")
+        own_mark()
+        assert not pg.locator('#message').evaluate("e=>e.classList.contains('show')")
+        pg.click('#clear')
+        pg.evaluate('d=>{own().forEach((p,i)=>{p.energy=d.energy[i];p.traits[0]=d.phot[i]});world.lights.splice(0,world.lights.length,...d.lights);updateHUD()}',original)
         pg.keyboard.press('t')
         assert pg.locator('#inspect').get_attribute('aria-pressed')=='true'
         pg.click('#pause')
         assert pg.evaluate('paused')
+        pg.keyboard.press('t')
+        assert pg.locator('#inspect').get_attribute('aria-pressed')=='false'
+        pg.keyboard.press('t')
+        assert pg.locator('#inspect').get_attribute('aria-pressed')=='true'
         pg.click('#inspect')
         assert pg.locator('#inspect').get_attribute('aria-pressed')=='false'
         pg.click('#inspect')

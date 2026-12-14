@@ -15,6 +15,7 @@ parser.add_argument('--seconds',type=float,default=8)
 parser.add_argument('--output',type=Path,default=Path('playthrough-audit'))
 parser.add_argument('--baseline-world',type=Path,help='paired ABBA comparison against an earlier tissue-world.js')
 parser.add_argument('--profile',action='store_true',help='separate inclusive CPU stage diagnostic, not comparable to plain FPS')
+parser.add_argument('--direct-compare',action='store_true',help='compare adaptive vs direct drawing on the mature live scene')
 args=parser.parse_args()
 assert args.ages==sorted(set(args.ages)) and min(args.ages)>=1
 assert args.seconds>=1
@@ -37,9 +38,16 @@ def build_html(variant):
                     'function '+name+'(...args){const start=performance.now();try{return '+name+
                     'Measured(...args)}finally{window.__profileAdd?.('+json.dumps(label)+',performance.now()-start)}}\nfunction '+name+'Measured(')
         return code
-    return re.sub(r'<script src="([^"]+)"></script>',profile_inline,(root/'live.html').read_text())
-variants=['old','new','new','old'] if args.baseline_world else ['new']
-if args.baseline_world:
+    html=re.sub(r'<script src="([^"]+)"></script>',profile_inline,(root/'live.html').read_text())
+    if args.direct_compare and variant=='new':
+        old='if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;'
+        assert html.count(old)==1
+        html=html.replace(old,'if(true){directRemaining=0;saved=null;stats.directFrames++;')
+    return html
+paired=bool(args.baseline_world or args.direct_compare)
+assert not (args.baseline_world and args.direct_compare)
+variants=['old','new','new','old'] if paired else ['new']
+if paired:
     assert len(args.ages)==1,'paired comparison must replay one exact age per variant'
 driver="""seed=>{
   paused=true;playing=true;dead=false;tissueView=false;autoZoom=false;acc=0;
@@ -113,7 +121,7 @@ with sync_playwright() as pw:
             state=pg.evaluate('JSON.stringify({patches:world.patches,edges:world.edges,food:world.food,signals:world.signals,ledger:world.ledger,rng:world.nutrientRandomState})')
             import hashlib
             stateHash=hashlib.sha256(state.encode()).hexdigest()
-            if args.baseline_world and reports:
+            if paired and reports:
                 assert stateHash==reports[0]['stateHash'],'paired initial state drift'
             assert scene['finite'] and max(abs(v) for v in scene['errors'].values())<1e-5,scene
             assert scene['own']>0,scene
@@ -147,7 +155,7 @@ with sync_playwright() as pw:
         pg.close()
     b.close()
 
-if args.baseline_world:
+if paired:
     import statistics
     means={v:statistics.mean(q['fps'] for q in reports if q['variant']==v) for v in variants}
     summary={'meanFPS':means,'relativePercent':100*(means['new']/means['old']-1),'stateHash':reports[0]['stateHash'],'runs':reports}

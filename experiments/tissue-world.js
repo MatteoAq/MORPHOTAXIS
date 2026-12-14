@@ -191,6 +191,9 @@ function createTissueWorld(model,environment={}){
  // Living imports retain the cellular environment's renewal policy and RNG
  // checkpoint. Closed test worlds remain closed unless explicitly enabled.
  const nutrientRenewal=environment.nutrientRenewal===true;
+ const autonomousForaging=environment.autonomousForaging??nutrientRenewal;
+ const forageTargets=[],forageNext=[];
+ const forageStats={searches:0,foodSteering:0,lightSteering:0};
  let nutrientRandomState=Number.isInteger(environment.nutrientRandomState)?environment.nutrientRandomState>>>0:42;
  const nutrientRand=()=>((nutrientRandomState=(Math.imul(nutrientRandomState,1664525)+1013904223)>>>0)/4294967296);
  const nutrientStats={spawned:0,spawnedMass:0,consumedMass:0,byType:[0,0,0]};
@@ -454,6 +457,7 @@ function createTissueWorld(model,environment={}){
  function absorb(p,f,take){
   f.mass-=take;nutrientStats.consumedMass+=take;const gain=take*.82,energy=take*[4.6,6.8,1.3][f.type];p.mass+=gain;p.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
   if(p.intake)p.intake[f.type]+=take;
+  if(f.type===1)p.experience[1]=clamp(p.experience[1]+take*.018/Math.max(1,p.count),0,1);
   for(let i=0;i<3;i++)p.traits[i]=clamp(p.traits[i]+(i===f.type?.017:-.0045)*take/Math.max(1,p.count),0,1);
  }
  function step(dt){
@@ -473,8 +477,36 @@ function createTissueWorld(model,environment={}){
    const slow=1-clamp(Math.hypot(p.vx,p.vy)/55,0,1),hungry=1-clamp(p.energy/(p.mass*1.6),0,1);
    p.resting=slow*hungry*p.niche[3];
    const resting=dt*p.resting*p.count;ecologyStats.resting+=resting;if(p.team===1)ecologyStats.ownResting+=resting;
-   // Tissue motion follows regional signals; no microscopic steering or pairwise AI.
-   const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.55*p.resting)*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
+   // Behavioral steering is evaluated per tissue, never per represented cell.
+   const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];
+   if(autonomousForaging){
+    // Existing chemical relay retains priority over competing local stimuli.
+    ax+=p.relay[0]*1.3;ay+=p.relay[1]*1.3;
+    const steer=(target,k)=>{const dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
+    const capacity=Math.max(180,p.initialMass*1.65);
+    if(p.mass<capacity-.1&&p.energy<p.mass*2.35){
+     let target=forageTargets[p.id];
+     if(time>=(forageNext[p.id]??0)||(target&&(target.mass<=0||(target.x-p.x)**2+(target.y-p.y)**2>340**2))){
+      let score=0;target=null;
+      for(const f of localFood(p,340)){
+       if(f.mass<=0)continue;const d2=(f.x-p.x)**2+(f.y-p.y)**2;if(d2>340**2)continue;
+       const v=(1+2*p.traits[f.type])/(Math.sqrt(d2)+25);
+       if(v>score){target=f;score=v}
+      }
+      forageTargets[p.id]=target;forageNext[p.id]=time+.20;forageStats.searches++;
+     }
+     if(target){
+      const k=.9*(1-.65*p.niche[0])*(1+feed*1.3)*(1-guard*.65)*(1-.75*p.light*phot);
+      steer(target,k);forageStats.foodSteering++;
+     }
+    }
+    if(phot>.28&&lights.length){
+     let nearest=null,best=Infinity;
+     for(const l of lights){const d=((l.x-p.x)**2+(l.y-p.y)**2)/(l.r*l.r);if(d<best){nearest=l;best=d}}
+     if(nearest){steer(nearest,phot*(.8+1.6*p.light)*(1-.6*feed));forageStats.lightSteering++}
+    }
+   }
+   const norm=Math.max(1,Math.hypot(ax,ay)),speed=55*(1-.55*p.resting)*(1-.45*guard)*(1-.30*p.traits[2])/Math.pow(Math.max(1,p.count),.12);
    p.vx+=(ax/norm*speed-p.vx)*smooth;p.vy+=(ay/norm*speed-p.vy)*smooth;p.x+=p.vx*dt;p.y+=p.vy*dt;
    // Production scales with represented biomass, and cost with actual mass and cell equivalents.
    const production=dt*p.count*p.light*phot*(7.2+2*p.tissue[0]);p.energy+=production;ledger.solar+=production;
@@ -517,7 +549,7 @@ function createTissueWorld(model,environment={}){
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,nutrientStats,nutrientRenewal,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

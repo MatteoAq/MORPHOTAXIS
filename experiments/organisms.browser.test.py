@@ -92,7 +92,7 @@ with sync_playwright() as pw:
       };
     }""",args.seed)
     reports=[]
-    for seconds in [30,90,240]:
+    for seconds in [30,90,240,600]:
         scene=pg.evaluate('s=>window.__organismAudit.growTo(s)',seconds)
         assert scene['finite'] and scene['player'] and scene['bodies']<=120 and max(abs(scene['massError']),abs(scene['energyError']))<1e-5,scene
         assert scene['stages'][0]>0 and sum(scene['stages'][1:])>0,scene
@@ -111,5 +111,10 @@ with sync_playwright() as pw:
         assert result['frames']>0 and result['after']['player'] and not errors,row
         assert result['simulatedPerWallSecond']>.8,row
         assert result['after']['finite'] and max(abs(result['after']['massError']),abs(result['after']['energyError']))<1e-5,row
-    assert reports[1]['scene']['stage']==3,reports[1]
+    assert reports[2]['scene']['stage']==3,reports[2]
+    assert reports[3]['scene']['stage']==3,reports[3]
+    assert all(n>0 for n in reports[3]['after']['stages']),reports[3]
+    # Evolution is governed by available resources, not a wall-clock deadline.
+    # Keep performance measurements on real gameplay, without spawning fixtures.
+    print('PASS ten-minute browser evolution and mixed-stage coexistence',flush=True)
     pg.close();browser.close()

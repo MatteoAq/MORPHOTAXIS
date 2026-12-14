@@ -199,7 +199,7 @@ function createTissueWorld(model,environment={}){
  const forageStats={searches:0,foodSteering:0,lightSteering:0};
  let nutrientRandomState=Number.isInteger(environment.nutrientRandomState)?environment.nutrientRandomState>>>0:42;
  const nutrientRand=()=>((nutrientRandomState=(Math.imul(nutrientRandomState,1664525)+1013904223)>>>0)/4294967296);
- const nutrientStats={spawned:0,spawnedMass:0,consumedMass:0,byType:[0,0,0]};
+ const nutrientStats={spawned:0,spawnedMass:0,consumedMass:0,overflowMass:0,byType:[0,0,0]};
  function pellet(x,y,type){
   const mass=1.5+nutrientRand()*2,phase=nutrientRand()*6.28;
   food.push({x,y,type,mass,phase});nutrientStats.spawned++;nutrientStats.spawnedMass+=mass;nutrientStats.byType[type]++;
@@ -495,7 +495,12 @@ function createTissueWorld(model,environment={}){
   }
  }
  function absorb(p,f,take){
-  f.mass-=take;nutrientStats.consumedMass+=take;const gain=take*.82,energy=take*[4.6,6.8,1.3][f.type];p.mass+=gain;p.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
+  // As in the cell stage, excess assimilated material can fuel metabolism
+  // instead of making a full-sized but hungry organism unable to eat.
+  f.mass-=take;nutrientStats.consumedMass+=take;
+  const potential=take*.82,capacity=Math.max(180,p.initialMass*1.65),gain=Math.min(potential,Math.max(0,capacity-p.mass)),overflow=potential-gain;
+  const energy=take*[4.6,6.8,1.3][f.type]+overflow*1.5;
+  nutrientStats.overflowMass+=overflow;p.mass+=gain;p.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
   if(p.intake)p.intake[f.type]+=take;
   if(f.type===1)p.experience[1]=clamp(p.experience[1]+take*.018/Math.max(1,p.count),0,1);
   for(let i=0;i<3;i++)p.traits[i]=clamp(p.traits[i]+(i===f.type?.017:-.0045)*take/Math.max(1,p.count),0,1);
@@ -524,8 +529,7 @@ function createTissueWorld(model,environment={}){
     // or forced motion: stimuli still compete through the normal steering.
     const direct=directSignals[p.id];ax+=p.relay[0]*1.1+direct[0];ay+=p.relay[1]*1.1+direct[1];
     const steer=(target,k)=>{const dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
-    const capacity=Math.max(180,p.initialMass*1.65);
-    if(p.mass<capacity-.1&&p.energy<p.mass*2.35){
+    if(p.energy<p.mass*2.35){
      let target=forageTargets[p.id];
      if(time>=(forageNext[p.id]??0)||(target&&(target.mass<=0||(target.x-p.x)**2+(target.y-p.y)**2>340**2))){
       let score=0;target=null;
@@ -558,15 +562,16 @@ function createTissueWorld(model,environment={}){
    // One uptake calculation per patch; food consumed once, not once per member.
    const reach=Math.min(120,Math.sqrt(p.mass)*4.1*.65+16*feed);
    const capacity=Math.max(180,p.initialMass*1.65);
-   let remaining=Math.min(dt*Math.sqrt(p.count)*(1+feed),Math.max(0,capacity-p.mass)/.82);
+   let remaining=dt*Math.sqrt(p.count)*(1+feed);
+   if(p.energy>=p.mass*2.35)remaining=Math.min(remaining,Math.max(0,capacity-p.mass)/.82);
    for(const f of localFood(p,reach)){if(remaining<=0)break;if(f.mass<=0||(p.x-f.x)**2+(p.y-f.y)**2>reach*reach)continue;const take=Math.min(f.mass,remaining);remaining-=take;absorb(p,f,take);
    }
    adaptEcology(p,dt);
-   if(p.niche[0]>.085&&Math.hypot(p.vx,p.vy)<55&&p.mass<capacity&&p.energy<p.mass*1.8){
+   if(p.niche[0]>.085&&Math.hypot(p.vx,p.vy)<55&&p.energy<p.mass*1.8){
     p.filterClock+=dt*(.4+p.niche[0]*2)*(1+feed*.85);
     if(p.filterClock>=1){p.filterClock-=1;const range=reach+20+p.niche[0]*95;let nearest=null,best=range*range;
      for(const f of localFood(p,range)){if(f.mass<=0||f.type===2)continue;const d2=(p.x-f.x)**2+(p.y-f.y)**2;if(d2<best){best=d2;nearest=f}}
-     if(nearest){const take=Math.min(nearest.mass,(.35+p.niche[0]*.85)*Math.sqrt(Math.max(1,p.count)),Math.max(0,capacity-p.mass)/.82);absorb(p,nearest,take);p.experience[0]=clamp(p.experience[0]+take*.045/Math.max(1,p.count),0,1);p.filterPulse=1;ecologyStats.filtered+=take;if(p.team===1)ecologyStats.ownFiltered+=take}
+     if(nearest){const take=Math.min(nearest.mass,(.35+p.niche[0]*.85)*Math.sqrt(Math.max(1,p.count)));absorb(p,nearest,take);p.experience[0]=clamp(p.experience[0]+take*.045/Math.max(1,p.count),0,1);p.filterPulse=1;ecologyStats.filtered+=take;if(p.team===1)ecologyStats.ownFiltered+=take}
     }
    }
    if(p.light>.25&&phot>.35){const gain=Math.min(Math.max(0,capacity-p.mass),Math.max(0,p.energy-p.mass*1.65)/8,dt*p.count*p.light*phot*(1.6+p.tissue[0]*1.5)*(1+.4*grow));p.mass+=gain;p.energy-=gain*8;ledger.solarMass+=gain;ledger.growthEnergy+=gain*8}

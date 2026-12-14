@@ -13,7 +13,7 @@ jobs:
   audit:
     strategy:
       matrix:
-        policy: [baseline, adaptive]
+        policy: [baseline, adaptive, light]
       fail-fast: false
     runs-on: ubuntu-latest
     timeout-minutes: 12

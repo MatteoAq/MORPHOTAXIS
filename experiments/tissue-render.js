@@ -26,6 +26,24 @@ function bridge(path,a,b,e,f){
  // Positive winding, like the lobes, removes internal borders with nonzero fill.
  path.moveTo(a.x-nx*wa,a.y-ny*wa);path.quadraticCurveTo(mx-nx*w,my-ny*w,b.x-nx*wb,b.y-ny*wb);path.lineTo(b.x+nx*wb,b.y+ny*wb);path.quadraticCurveTo(mx+nx*w,my+ny*w,a.x+nx*wa,a.y+ny*wa);path.closePath();
 }
+// Local reserve is a live spatial cue, not part of the retained membrane.
+// Two batched vector paths keep the player-only indicators inexpensive.
+function drawTissueEnergy(ctx,g,visible,zoom){
+ const track=new Path2D(),fill=new Path2D();let count=0;
+ function arc(path,q,rx,ry,start,end){
+  const co=Math.cos(q.angle),si=Math.sin(q.angle),u=rx*Math.cos(start),v=ry*Math.sin(start);
+  path.moveTo(q.x+co*u-si*v,q.y+si*u+co*v);path.ellipse(q.x,q.y,rx,ry,q.angle,start,end);
+ }
+ for(const q of g.values()){
+  const p=q.p;if(p.team!==1||q.ry*zoom<7||!visible(q,q.rx+8/zoom))continue;
+  const rx=q.rx+4/zoom,ry=q.ry+4/zoom,span=Math.PI*.65,start=-Math.PI/2-q.angle-span/2;
+  const energy=clamp(p.energy/(p.mass*2.7),0,1);arc(track,q,rx,ry,start,start+span);
+  if(energy>0)arc(fill,q,rx,ry,start,start+span*energy);count++;
+ }
+ if(!count)return;
+ ctx.save();ctx.lineCap='round';ctx.strokeStyle='rgba(189,238,222,.26)';ctx.lineWidth=1.3/zoom;ctx.stroke(track);
+ ctx.strokeStyle='#b7f5de';ctx.lineWidth=1.9/zoom;ctx.stroke(fill);ctx.restore();
+}
 function drawRelations(ctx,g,visible,zoom,t){
  // Connections between organisms are transient ecological relations, not tissue bonds.
  for(const q of g.values()){const p=q.p;
@@ -344,7 +362,7 @@ function renderOrganOverview(ctx,world,camera,viewport,t,viewMode,staticOnly=fal
   for(const route of routes.paths){a.veins.moveTo(route[0].x,route[0].y);for(let i=1;i<route.length;i++)a.veins.lineTo(route[i].x,route[i].y)}
   ctx.strokeStyle='#c2dfbd40';ctx.lineWidth=1/zoom;ctx.lineCap='round';ctx.stroke(a.veins);if(!staticOnly){ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(a.guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(a.damage)}
  }
- for(const key of cache.keys())if(!used.has(key))cache.delete(key);if(!staticOnly){drawRelations(ctx,g,visible,zoom,t);if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport)}
+ for(const key of cache.keys())if(!used.has(key))cache.delete(key);if(!staticOnly){drawRelations(ctx,g,visible,zoom,t);drawTissueEnergy(ctx,g,visible,zoom);if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport)}
  ctx.restore();return {patches:g.size,visible:count,links,membranes:teams.size*2,regions,overview:true,detail,organelleCount,batches,transportSegments,transportCandidates,transportPaths,transportReuses};
 }
 function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false){
@@ -381,7 +399,7 @@ function renderTissues(ctx,world,camera,viewport,t=world.time||0,viewMode=false)
    if(damage>=.08){const membrane=new Path2D();lobe(membrane,q,1.025,t);ctx.strokeStyle=rgb([242,139,112],damage*.85);ctx.lineWidth=2/zoom;ctx.stroke(membrane)}
   }
  }
- drawRelations(ctx,g,visible,zoom,t);
+ drawRelations(ctx,g,visible,zoom,t);drawTissueEnergy(ctx,g,visible,zoom);
  if(viewMode)drawOrganLabels(ctx,world,g,camera,viewport);
  ctx.restore();
  return {patches:g.size,visible:[...groups.values()].reduce((s,q)=>s+q.parts.length,0),links:[...groups.values()].reduce((s,q)=>s+q.edges.length,0),membranes:groups.size*2};
@@ -433,7 +451,7 @@ function createTissueLayer(makeCanvas,options={}){
   }
   ctx.save();ctx.translate(w/2,h/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
   for(const {a,b,e} of bonds){if(Math.abs(e.flow||0)<=.035||(!visible(a,a.rx)&&!visible(b,b.rx)))continue;const weight=Math.min(detailWeight(a,zoom,density),detailWeight(b,zoom,density));const alpha=Math.round(weight*smoothstep(.18,.65,weight)*.85*12);if(weight<.18||alpha<1)continue;const key=Math.floor(a.x*zoom/64)+':'+Math.floor(a.y*zoom/64)+':'+alpha;let f=flows.get(key);if(!f){f={path:new Path2D(),alpha:alpha/12};flows.set(key,f)}const flow=f.path,u=((t*.35*Math.sign(e.flow)+e.a*.137)%1+1)%1,px=a.x+(b.x-a.x)*u,py=a.y+(b.y-a.y)*u,r=1.3/zoom;flow.moveTo(px+r,py);flow.ellipse(px,py,r,r,0,0,TAU);flow.closePath()}
-  for(const f of flows.values()){ctx.fillStyle=rgb([213,241,200],f.alpha);ctx.fill(f.path)}ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(damage);drawRelations(ctx,g,visible,zoom,t);if(mode)drawOrganLabels(ctx,world,g,camera,view);ctx.restore();
+  for(const f of flows.values()){ctx.fillStyle=rgb([213,241,200],f.alpha);ctx.fill(f.path)}ctx.strokeStyle='#91bfe0b0';ctx.lineWidth=1.5/zoom;ctx.stroke(guard);ctx.strokeStyle='#f28b70d9';ctx.lineWidth=2/zoom;ctx.stroke(damage);drawRelations(ctx,g,visible,zoom,t);drawTissueEnergy(ctx,g,visible,zoom);if(mode)drawOrganLabels(ctx,world,g,camera,view);ctx.restore();
  }
  function render(ctx,world,camera,view,t,mode=false){
   if(!world.organs||world.patches.length<80||(view.w+2*pad)*(view.h+2*pad)*(view.dpr||1)**2>16000000){clear();return renderTissues(ctx,world,camera,view,t,mode)}

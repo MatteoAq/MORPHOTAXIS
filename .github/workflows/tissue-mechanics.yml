@@ -1,0 +1,53 @@
+name: Experimental tissue mechanics regressions
+on:
+  push:
+    branches:
+      - experiment/multiscale-tissues
+    paths:
+      - '.github/workflows/tissue-mechanics.yml'
+      - 'experiments/tissue-world.js'
+      - 'experiments/live-transition.js'
+      - 'experiments/tissue-*.test.js'
+permissions:
+  contents: read
+concurrency:
+  group: morphotaxis-tissue-mechanics
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing and new mechanics and rendering regression tests
+        run: |
+          set -e
+          for test in experiments/*.test.js; do
+            case "$test" in experiments/anatomy-lod.test.js|experiments/single-contour-parity.test.js) ;; *) node "$test";; esac
+          done
+      - name: Verify ordinary gameplay growth and resource conservation after adaptation
+        run: |
+          set -o pipefail
+          mkdir -p audit
+          node experiments/natural-render-fixture.js audit/fixture.json 43 240 | tee audit/fixture.log
+      - name: Bundle playable prototype
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          source=Path('experiments/live.html')
+          text=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (source.parent/m[1]).read_text()+'</script>',source.read_text())
+          Path('audit/MORPHOTAXIS_live.html').write_text(text)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-tissue-mechanics
+          path: audit/
+          if-no-files-found: warn
+          retention-days: 7

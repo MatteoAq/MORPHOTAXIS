@@ -29,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p playthrough-audit
-          python experiments/live-playthrough.browser.py --seed 43 --ages 60 240 480 --seconds 8 | tee playthrough-audit/playthrough.log
+          python experiments/live-playthrough.browser.py --seed 43 --ages 60 240 480 600 --seconds 8 | tee playthrough-audit/playthrough.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

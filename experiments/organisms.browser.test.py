@@ -46,6 +46,13 @@ with sync_playwright() as pw:
         pg.keyboard.down('d')
         assert pg.evaluate('input().target.x>core().x')
         pg.keyboard.up('d')
+        # The path readout follows actual consumption, not a selection menu.
+        assert pg.locator('#phenotype').inner_text()=='Универсал'
+        pg.evaluate('world.consume(core(),{type:1,mass:90});updateHUD()')
+        assert pg.locator('#phenotype').inner_text()=='Падальщик'
+        pg.evaluate('world.consume(core(),{type:2,mass:180});updateHUD()')
+        assert pg.locator('#phenotype').inner_text()=='Минерализатор'
+        assert pg.evaluate('core().experience[1]===0&&core().traits.reduce((a,b)=>a+b,0)<=DIET_BUDGET+1e-10')
         for stage in range(1,4):
             info=pg.evaluate("""stage=>{
               const p=core(),count=world.organisms.length,id=p.id;
@@ -148,6 +155,8 @@ with sync_playwright() as pw:
         assert pg.locator('#collective').is_visible()
         assert pg.evaluate('world.ownMembers().length===2')
         pg.click('#collective')
+        pg.evaluate("core().traits=[1,.15,.1];core().practice=[1,0,0,0,0,0,0];const child=world.ownMembers().find(c=>c!==core());child.traits=[.1,1,.1];child.practice=[0,1,0,0,0,0,0];updateHUD()")
+        assert 'Фототроф ×1' in pg.locator('#phenotype').inner_text() and 'Хищник ×1' in pg.locator('#phenotype').inner_text()
         assert pg.locator('#state').inner_text()=='Колония'
         assert pg.locator('#count').inner_text()=='2'
         assert pg.locator('#scaleLabel').inner_text()=='Популяция'
@@ -275,7 +284,7 @@ with sync_playwright() as pw:
       const status=world.colonyStatus(),totals=world.totals(),l=world.ledger,own=world.ownMembers();
       if(own.length){cam={x:own.reduce((v,c)=>v+c.x,0)/own.length,y:own.reduce((v,c)=>v+c.y,0)/own.length};zoom=.53}
       render(world.time);updateHUD();
-      return {enteredAt,establishedAt:world.collective.establishedAt,status,totals,stats:world.stats,
+      return {enteredAt,establishedAt:world.collective.establishedAt,status,totals,stats:world.stats,paths:own.map(c=>specialization(c).id),dietBound:world.organisms.every(c=>c.traits.reduce((a,b)=>a+b,0)<=DIET_BUDGET+1e-10&&c.practice.length===7),
          massError:totals.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
          energyError:totals.energy-initial.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy};
     }""")
@@ -283,6 +292,7 @@ with sync_playwright() as pw:
     (args.output/'supercolony-report.json').write_text(json.dumps(outcome,indent=2))
     pg.screenshot(path=str(args.output/'supercolony.png'))
     assert outcome['status']['supercolony'] and outcome['status']['ready'] and outcome['status']['count']>=6,outcome
+    assert outcome['dietBound'] and len(outcome['paths'])==outcome['status']['count'],outcome
     assert outcome['enteredAt'] is not None and outcome['establishedAt'] is not None and outcome['stats']['autoBirths']>0,outcome
     assert max(abs(outcome['massError']),abs(outcome['energyError']))<1e-5 and not errors,outcome
     assert pg.locator('#state').inner_text()=='Сверхколония'

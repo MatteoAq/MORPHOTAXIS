@@ -5,6 +5,7 @@ on:
       - experiment/multiscale-tissues
     paths:
       - '.github/workflows/mature-render-compare.yml'
+      - 'experiments/live-playthrough.browser.py'
   workflow_dispatch:
 permissions:
   contents: read

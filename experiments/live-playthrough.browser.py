@@ -16,6 +16,7 @@ parser.add_argument('--output',type=Path,default=Path('playthrough-audit'))
 parser.add_argument('--baseline-world',type=Path,help='paired ABBA comparison against an earlier tissue-world.js')
 parser.add_argument('--profile',action='store_true',help='separate inclusive CPU stage diagnostic, not comparable to plain FPS')
 parser.add_argument('--direct-compare',action='store_true',help='compare adaptive vs direct drawing on the mature live scene')
+parser.add_argument('--policy',choices=['baseline','adaptive','light'],default='baseline')
 args=parser.parse_args()
 assert args.ages==sorted(set(args.ages)) and min(args.ages)>=1
 assert args.seconds>=1
@@ -43,13 +44,14 @@ def build_html(variant):
         old='if(directRemaining>0){directRemaining--;saved=null;stats.directFrames++;'
         assert html.count(old)==1
         html=html.replace(old,'if(true){directRemaining=0;saved=null;stats.directFrames++;')
-    return html
+    policy_script='<script>'+ (root/'strategy-policy.js').read_text()+'</script>'
+    return html.replace('</body>',policy_script+'</body>',1)
 paired=bool(args.baseline_world or args.direct_compare)
 assert not (args.baseline_world and args.direct_compare)
 variants=['old','new','new','old'] if paired else ['new']
 if paired:
     assert len(args.ages)==1,'paired comparison must replay one exact age per variant'
-driver="""seed=>{
+driver="""({seed,policy})=>{
   paused=true;playing=true;dead=false;tissueView=false;autoZoom=false;acc=0;
   document.getElementById('menu').hidden=true;
   live=LiveTransition.createLiveWorld(seed);world=live.current;
@@ -77,13 +79,13 @@ driver="""seed=>{
     }
     const o=own();
     if(postTicks%240===0&&o.length){
-      const c=o.reduce((a,b)=>a.mass>b.mass?a:b),l=nearestLight(world,c);
-      world.signals.splice(0);world.mark(l.x,l.y,0);world.mark(c.x,c.y,4);
+      StrategyPolicy.steer(world,o,policy,postTicks);
     }
     postTicks++;return original(dt,{});
   };
   const realRender=render;
   render=function(t){rendered++;return realRender(t)};
+  function state(){return JSON.stringify({patches:world.patches,edges:world.edges,food:world.food,signals:world.signals,ledger:world.ledger,rng:world.nutrientRandomState,history:world.history,time:world.time})}
   function snapshot(){
     const t=world.totals(),l=world.ledger,o=own(),active=world.patches.filter(p=>p.mass>0).length;
     const errs={mass:t.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste,
@@ -101,7 +103,8 @@ driver="""seed=>{
       while(postTicks<age*60&&own().length)advanceSession(1/60,{});
       const o=own();
       if(o.length)cam={x:o.reduce((s,p)=>s+p.x/o.length,0),y:o.reduce((s,p)=>s+p.y/o.length,0)};
-      updateHUD();render(world.time);
+      const before=state();updateHUD();render(world.time);
+      if(before!==state())throw Error('HUD or renderer changed simulation state');
       return snapshot();
     },
     snapshot,rendered:()=>rendered
@@ -115,7 +118,7 @@ with sync_playwright() as pw:
         pg=b.new_page(viewport={'width':1440,'height':900})
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
         pg.set_content(build_html(variant))
-        pg.evaluate(driver,args.seed)
+        pg.evaluate(driver,{'seed':args.seed,'policy':args.policy})
         for age in args.ages:
             scene=pg.evaluate('age=>window.__playthrough.growTo(age)',age)
             state=pg.evaluate('JSON.stringify({patches:world.patches,edges:world.edges,food:world.food,signals:world.signals,ledger:world.ledger,rng:world.nutrientRandomState})')
@@ -144,7 +147,7 @@ with sync_playwright() as pw:
                   p95FrameMs:intervals[Math.min(intervals.length-1,Math.floor(intervals.length*.95))]??null,alive:!dead,after:window.__playthrough.snapshot()});
               }requestAnimationFrame(measure);
             })""",args.seconds*1000)
-            row={'variant':variant,'seed':args.seed,'requestedAge':age,'scene':scene,'stateHash':stateHash,**result,'pageErrors':errors.copy()}
+            row={'variant':variant,'seed':args.seed,'policy':args.policy,'requestedAge':age,'scene':scene,'stateHash':stateHash,**result,'pageErrors':errors.copy()}
             if args.profile:
                 row['profile']=pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
             reports.append(row)

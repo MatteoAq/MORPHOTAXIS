@@ -45,13 +45,15 @@ function createOrganismWorld(seed=42,options={}){
    const group=[remaining.values().next().value];remaining.delete(group[0]);
    for(let i=0;i<group.length;i++)for(const c of remaining){if(dist(group[i],c)<=COLONY_RULES.groupRadius){group.push(c);remaining.delete(c)}}
    const count=group.length,x=group.reduce((v,c)=>v+c.x,0)/count,y=group.reduce((v,c)=>v+c.y,0)/count,m=group.reduce((v,c)=>v+c.m,0),e=group.reduce((v,c)=>v+c.energy,0);
-   groups.push({count,x,y,mass:m,energy:e,viable:count>=2&&e>=m*.85,ids:group.map(c=>c.id)});
+   const radius=group.reduce((v,c)=>Math.max(v,Math.hypot(c.x-x,c.y-y)+r(c)),0);
+   groups.push({count,x,y,radius,mass:m,energy:e,viable:count>=2&&e>=m*.85,ids:group.map(c=>c.id)});
   }
-  const viable=groups.filter(g=>g.viable);let separated=false;
-  for(let i=0;i<viable.length;i++)for(let j=i+1;j<viable.length;j++)if(dist(viable[i],viable[j])>=COLONY_RULES.separation)separated=true;
-  return {count:members.length,mass,energy,highest,traits:traits.map(v=>mass?v/mass:0),groups,viableGroups:viable.length,ready:members.length>=COLONY_RULES.minMembers&&separated,stable:collective.stable,supercolony:collective.supercolony};
+  const viable=groups.filter(g=>g.viable);let separation=0;
+  for(let i=0;i<viable.length;i++)for(let j=i+1;j<viable.length;j++)separation=Math.max(separation,dist(viable[i],viable[j]));
+  const separated=separation>=COLONY_RULES.separation;
+  return {count:members.length,mass,energy,highest,traits:traits.map(v=>mass?v/mass:0),groups,viableGroups:viable.length,separation,ready:members.length>=COLONY_RULES.minMembers&&separated,stable:collective.stable,supercolony:collective.supercolony};
  }
- function updateCollective(){if(!collective.active||time-collective.lastSample<.5)return;const dt=time-collective.lastSample;collective.lastSample=time;if(collective.supercolony)return;const status=colonyStatus();collective.stable=status.ready?Math.min(COLONY_RULES.hold,collective.stable+dt):0;if(collective.stable>=COLONY_RULES.hold){collective.supercolony=true;collective.establishedAt=time}}
+ function updateCollective(){if(!collective.active||time-collective.lastSample<.5)return;const dt=time-collective.lastSample;collective.lastSample=time;const status=colonyStatus();collective.stable=status.ready?Math.min(COLONY_RULES.hold,collective.stable+dt):0;collective.supercolony=collective.stable>=COLONY_RULES.hold;if(collective.supercolony&&collective.establishedAt===null)collective.establishedAt=time}
 
  function pellet(x=rand()*W,y=rand()*H,type=Math.floor(rand()*3),mass=1.5+rand()*2){food.push({x,y,type,mass,phase:rand()*6.28})}
  function renew(){
@@ -120,7 +122,9 @@ function createOrganismWorld(seed=42,options={}){
  }
  function mark(x,y,type=0){
   if(!Number.isInteger(type)||type<0||type>4||!Number.isFinite(x)||!Number.isFinite(y)||(type>=2&&!(collective.active?ownMembers().some(c=>c.stage>=1):player()?.stage>=1)))return false;
-  if(signals.length>=8)signals.shift();signals.push({x:clamp(x,0,W),y:clamp(y,0,H),type,life:18,radius:type<2?650:260});stats.signal++;return true;
+  x=clamp(x,0,W);y=clamp(y,0,H);const persistent=collective.active;
+  if(persistent){const existing=signals.find(q=>q.persistent&&q.type===type&&Math.hypot(q.x-x,q.y-y)<25);if(existing){existing.x=x;existing.y=y;existing.life=18;stats.signal++;return true}}
+  if(signals.length>=8)signals.shift();signals.push({x,y,type,life:18,radius:type<2?650:260,persistent});stats.signal++;return true;
  }
  function spatial(items,size=180){
   // World-local, dense bucket storage. Keep query order and optional scratch arrays.
@@ -188,7 +192,7 @@ function createOrganismWorld(seed=42,options={}){
  function totals(){return {mass:organisms.reduce((v,c)=>v+c.m,0),energy:organisms.reduce((v,c)=>v+c.energy,0),bodies:organisms.length,stages:organisms.reduce((a,c)=>(a[c.stage]++,a),[0,0,0,0])}}
  function step(dt,input={}){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
-  for(let i=signals.length-1;i>=0;i--){signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
+  for(let i=signals.length-1;i>=0;i--){if(signals[i].persistent)continue;signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
   const core=collective.active?null:player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
   for(const c of organisms){
    if(c.m<4)continue;c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);

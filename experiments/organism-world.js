@@ -123,7 +123,7 @@ function createOrganismWorld(seed=42,options={}){
  function mark(x,y,type=0){
   if(!Number.isInteger(type)||type<0||type>4||!Number.isFinite(x)||!Number.isFinite(y)||(type>=2&&!(collective.active?ownMembers().some(c=>c.stage>=1):player()?.stage>=1)))return false;
   x=clamp(x,0,W);y=clamp(y,0,H);const persistent=collective.active;
-  if(persistent){const existing=signals.find(q=>q.persistent&&q.type===type&&Math.hypot(q.x-x,q.y-y)<25);if(existing){existing.x=x;existing.y=y;existing.life=18;stats.signal++;return true}}
+  if(persistent){const existing=signals.find(q=>q.persistent&&q.type===type&&Math.hypot(q.x-x,q.y-y)<25);if(existing){existing.x=x;existing.y=y;existing.life=18;signals.splice(signals.indexOf(existing),1);signals.push(existing);stats.signal++;return true}}
   if(signals.length>=8)signals.shift();signals.push({x,y,type,life:18,radius:type<2?650:260,persistent});stats.signal++;return true;
  }
  function spatial(items,size=180){

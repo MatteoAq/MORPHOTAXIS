@@ -63,9 +63,12 @@ function createWorld(seed=42){
   Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});if(c.founders){n.founders=c.founders.slice();lineages.get(n.id).founders=n.founders.slice()}links.push({a:c.id,b:n.id,flow:0,rest:1.04,strain:0,stress:0});
   if(c.team===1){stats.divisions++;if(cells.filter(p=>p.team===1&&p.m>=4).length>=3)colonyEstablished=true} return n;
  }
- function fuse(a,b){
+ function canFuse(a,b){
   if(!a||!b||a===b||!cells.includes(a)||!cells.includes(b)||a.m<4||b.m<4||a.team!==b.team||a.cd>0||b.cd>0||dist(a,b)>r(a)+r(b)+7||a.m+b.m>180)return false;
-  const future=new Set([...neighbors(a),...neighbors(b)].filter(c=>c!==a&&c!==b).map(c=>c.id));if(future.size>3)return false;
+  const future=new Set([...neighbors(a),...neighbors(b)].filter(c=>c!==a&&c!==b).map(c=>c.id));return future.size<=3;
+ }
+ function fuse(a,b){
+  if(!canFuse(a,b))return false;
   const mass=a.m+b.m;
   a.x=(a.x*a.m+b.x*b.m)/mass;a.y=(a.y*a.m+b.y*b.m)/mass;
   a.traits=a.traits.map((v,i)=>(v*a.m+b.traits[i]*b.m)/mass);
@@ -352,6 +355,6 @@ function createWorld(seed=42){
  for(let i=0;i<60;i++){let x,y;do{x=rand()*W;y=rand()*H}while((x-W/2)**2+(y-H/2)**2<210**2);cell(x,y,2+i%8,12+rand()*30,[rand()*.5,rand()*.45,rand()*.4],35);}
  for(let i=0;i<650;i++)pellet();
  for(let i=0;i<48;i++)pellet(W/2+(rand()-.5)*330,H/2+(rand()-.5)*330,i%3);
- return {W,H,cells,food,signals,links,lights,stats,r,cell,split,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get colonyEstablished(){return colonyEstablished},get nutrientRandomState(){return s},get time(){return time}};
+ return {W,H,cells,food,signals,links,lights,stats,r,cell,split,canFuse,fuse,mark,step,consume,illumination,network,physiology,topology,mechanics,growthAngle,ecologyTraits,filterFeed,relations,census,lineages,history,relaySignals,spatial,MAX_CELLS,specialize,solarGrowth,functionalRegions,get regions(){return regions},get colonyEstablished(){return colonyEstablished},get nutrientRandomState(){return s},get time(){return time}};
 }
 if(typeof module!=='undefined')module.exports={createWorld};

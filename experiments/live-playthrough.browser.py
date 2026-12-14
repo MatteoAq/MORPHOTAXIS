@@ -14,6 +14,7 @@ parser.add_argument('--ages',type=int,nargs='+',default=[60,240,480])
 parser.add_argument('--seconds',type=float,default=8)
 parser.add_argument('--output',type=Path,default=Path('playthrough-audit'))
 parser.add_argument('--baseline-world',type=Path,help='paired ABBA comparison against an earlier tissue-world.js')
+parser.add_argument('--profile',action='store_true',help='separate inclusive CPU stage diagnostic, not comparable to plain FPS')
 args=parser.parse_args()
 assert args.ages==sorted(set(args.ages)) and min(args.ages)>=1
 assert args.seconds>=1
@@ -23,7 +24,20 @@ def build_html(variant):
     def inline(m):
         path=args.baseline_world if variant=='old' and m[1]=='tissue-world.js' else root/m[1]
         return '<script>'+path.read_text()+'</script>'
-    return re.sub(r'<script src="([^"]+)"></script>',inline,(root/'live.html').read_text())
+    def profile_inline(m):
+        code=inline(m)
+        if args.profile:
+            stages={'tissue-world.js':['fields','transport','pursuitFields','resolveContacts','growNetwork','differentiate','updateOrgans','replenishFood'],
+                    'tissue-render.js':['prepareGeometry','renderOrganOverview','organContour','drawAnatomy','drawEffects','canReuse','snapshot']}
+            for name in stages.get(m[1],[]):
+                prefix='function '+name+'('
+                assert code.count(prefix)==1,(m[1],name)
+                label=m[1]+':'+name
+                code=code.replace(prefix,
+                    'function '+name+'(...args){const start=performance.now();try{return '+name+
+                    'Measured(...args)}finally{window.__profileAdd?.('+json.dumps(label)+',performance.now()-start)}}\nfunction '+name+'Measured(')
+        return code
+    return re.sub(r'<script src="([^"]+)"></script>',profile_inline,(root/'live.html').read_text())
 variants=['old','new','new','old'] if args.baseline_world else ['new']
 if args.baseline_world:
     assert len(args.ages)==1,'paired comparison must replay one exact age per variant'
@@ -104,6 +118,14 @@ with sync_playwright() as pw:
             assert scene['finite'] and max(abs(v) for v in scene['errors'].values())<1e-5,scene
             assert scene['own']>0,scene
             pg.screenshot(path=str(args.output/f'overview-{age}-{index}-{variant}.png'))
+            if args.profile:
+                pg.evaluate("""()=>{
+                  window.__profile={};window.__profileAdd=(name,ms)=>{const a=window.__profile[name]||=([]);a.push(ms)};
+                  const wrap=(fn,name)=>function(...args){const start=performance.now();try{return fn.apply(this,args)}finally{window.__profileAdd(name,performance.now()-start)}};
+                  render=wrap(render,'render');world.step=wrap(world.step,'simulation');updateHUD=wrap(updateHUD,'HUD');
+                  visualWater=wrap(visualWater,'water');visualFood=wrap(visualFood,'food');visualVignette=wrap(visualVignette,'vignette');
+                  tissueLayer.render=wrap(tissueLayer.render,'tissue');lightLayer.render=wrap(lightLayer.render,'light');
+                }""")
             pg.evaluate('acc=0;paused=false')
             result=pg.evaluate("""duration=>new Promise(resolve=>{
               const start=performance.now(),simStart=world.time,framesStart=window.__playthrough.rendered();let previous=null;const intervals=[];
@@ -115,6 +137,8 @@ with sync_playwright() as pw:
               }requestAnimationFrame(measure);
             })""",args.seconds*1000)
             row={'variant':variant,'seed':args.seed,'requestedAge':age,'scene':scene,'stateHash':stateHash,**result,'pageErrors':errors.copy()}
+            if args.profile:
+                row['profile']=pg.evaluate("""()=>Object.fromEntries(Object.entries(window.__profile).map(([k,a])=>[k,{calls:a.length,totalMs:a.reduce((s,v)=>s+v,0),meanMs:a.reduce((s,v)=>s+v,0)/a.length}]))""")
             reports.append(row)
             (args.output/'report.json').write_text(json.dumps(reports,indent=2))
             print(json.dumps(row),flush=True)

@@ -54,6 +54,54 @@ with sync_playwright() as pw:
         assert pg.locator('#inspect').is_hidden()
         assert pg.locator('#energyPercent').inner_text().endswith('%')
         assert pg.locator('#value0').inner_text().endswith('%')
+        # The button and keyboard share the real eligibility predicate.
+        if width in (1440,390):
+            for stage in ('cell','tissue'):
+                pg.evaluate("""stage=>{
+                  if(stage==='cell'){
+                    world=createWorld(43);world.cells.splice(0);world.links.splice(0);world.food.splice(0);
+                    world.cell(1000,900,1,110,[.3,.2,.1],100);
+                    world.cell(1010,900,1,90,[.3,.2,.1],100);
+                    world.cell(1040,900,1,60,[.3,.2,.1],100);
+                  }else{
+                    const mk=(id,x,mass)=>({id,x,y:900,team:1,angle:0,rx:30,ry:30,role:1,count:3,mass,energy:100,traits:[.3,.2,.1],tissue:[0,.8,0,0],members:[id]});
+                    world=TissueWorld.createTissueWorld({patches:[mk(0,1000,110),mk(1,1010,90),mk(2,1040,60)],edges:[]},{food:[],lights:[]});
+                  }
+                  live={stage,current:world,step:dt=>{world.step(dt);return false}};
+                  cam={x:1020,y:900};paused=false;dead=false;tissueView=false;
+                  const [a,b,c]=own();window.__fusionFixture={a,b,c};
+                  c.x=1600;updateHUD();
+                }""",stage)
+                assert pg.locator('#fusion').is_disabled(),stage
+                pg.keyboard.press('e')
+                assert pg.evaluate('own().length===3'),stage
+                pg.evaluate("""()=>{
+                  const {c}=window.__fusionFixture;c.x=1040;
+                  if(macro())c.fuseAfter=world.time+10;else c.cd=10;
+                  updateHUD();
+                }""")
+                assert pg.locator('#fusion').is_disabled(),stage
+                pg.evaluate("""()=>{
+                  const {c}=window.__fusionFixture;
+                  if(macro())c.fuseAfter=0;else c.cd=0;
+                  updateHUD();
+                }""")
+                assert pg.locator('#fusion').is_enabled(),stage
+                pg.click('#pause')
+                assert pg.locator('#fusion').is_disabled(),stage
+                pg.keyboard.press('e')
+                assert pg.evaluate('own().length===3'),stage
+                pg.click('#pause')
+                assert pg.locator('#fusion').is_enabled(),stage
+                if width<=500:pg.tap('#fusion')
+                else:pg.keyboard.press('e')
+                assert pg.evaluate("""()=>{
+                  const {a,b,c}=window.__fusionFixture;
+                  return own().length===2&&own().includes(a)&&own().includes(b)&&!own().includes(c)&&biomass(a)===110&&biomass(b)===150&&b.energy===200
+                }"""),stage
+                assert pg.locator('#fusion').is_disabled(),stage
+                print('PASS fusion eligibility, nearest valid pair, cooldown and pause',stage,width,flush=True)
+            pg.click('#restart')
         pg.evaluate("""data=>{
           world=TissueWorld.createTissueWorld({patches:data.patches,edges:data.edges},data);
           live={stage:'tissue',current:world,step:dt=>{world.step(dt);return false}};

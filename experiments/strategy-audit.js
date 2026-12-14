@@ -38,6 +38,8 @@ for(let i=0;i<600*60&&own().length;i++){
   }
  }
  w.step(dt);elapsed=i+1;
+ const invalid=w.patches.find(p=>!Number.isFinite(p.mass)||!Number.isFinite(p.energy)||p.mass<0||p.energy<0);
+ if(invalid)throw Error('Invalid tissue at '+elapsed/60+'s: '+JSON.stringify({id:invalid.id,lineage:invalid.lineageId,mass:invalid.mass,energy:invalid.energy,count:invalid.count}));
  if(elapsed%3600===0){
   const o=own(),m=o.reduce((s,p)=>s+p.mass,0),e=o.reduce((s,p)=>s+p.energy,0);
   console.log(JSON.stringify({policy,age:elapsed/60,own:o.length,mass:m,energy:e,light:m?o.reduce((s,p)=>s+p.light*p.mass,0)/m:0,phot:m?o.reduce((s,p)=>s+p.traits[0]*p.mass,0)/m:0,active:w.totals().active,target:chosen&&{x:chosen.x,y:chosen.y}}));

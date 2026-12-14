@@ -388,7 +388,10 @@ function createTissueWorld(model,environment={}){
  function adaptEcology(p,dt){
   const slow=1-clamp(Math.hypot(p.vx,p.vy)/55,0,1),hungry=1-clamp(p.energy/(p.mass*1.6),0,1),organic=p.traits[0]+p.traits[1],k=1-Math.exp(-dt/18);
   for(let i=0;i<4;i++)p.niche[i]=clamp(p.niche[i]+(clamp(p.experience[i]*.88+p.genome[i+3]*.12,0,1)-p.niche[i])*k,0,1);
-  p.experience[0]=clamp(p.experience[0]+dt*(slow*.018*(.45+organic*.35)-.006),0,1);
+  // In the live ecosystem, continue the per-cell learning rule after handoff.
+  // The legacy closed-world fixtures retain their original controlled cadence.
+  const filtrationLearning=nutrientRenewal?slow*.075*(.45+organic*.35)-.009:slow*.018*(.45+organic*.35)-.006;
+  p.experience[0]=clamp(p.experience[0]+dt*filtrationLearning,0,1);
   p.experience[1]=clamp(p.experience[1]-dt*.008,0,1);p.experience[2]=clamp(p.experience[2]-dt*.012,0,1);
   p.experience[3]=clamp(p.experience[3]+dt*(slow*hungry*.11-.008),0,1);
   if(p.light>.4&&p.traits[0]>.24)p.traits[0]=clamp(p.traits[0]+dt*.006*p.light*(1-p.traits[0]),0,1);

@@ -23,7 +23,7 @@ args.output.mkdir(parents=True,exist_ok=True)
 root=Path(__file__).parent
 def build_html(variant):
     def inline(m):
-        path=args.baseline_world if variant=='old' and m[1]=='tissue-world.js' else root/m[1]
+        path=args.baseline_world if args.baseline_world and variant=='old' and m[1]=='tissue-world.js' else root/m[1]
         return '<script>'+path.read_text()+'</script>'
     def profile_inline(m):
         code=inline(m)

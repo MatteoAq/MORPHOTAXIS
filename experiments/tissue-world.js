@@ -186,7 +186,7 @@ function createTissueWorld(model,environment={}){
  const W=environment.W||2600,H=environment.H||1800;
  const patches=model.patches.map(p=>({...p,members:p.members.slice(),traits:p.traits.slice(),tissue:p.tissue.slice(),initialMass:p.mass,initialRx:p.rx,initialRy:p.ry,vx:0,vy:0,chemical:[0,0,0],relay:[0,0],light:0,damage:0,niche:(p.niche||[0,0,0,0]).slice(),experience:(p.experience||[0,0,0,0]).slice(),genome:(p.genome||[...p.traits,0,0,0,0]).slice(),intake:(p.intake||[0,0,0]).slice(),adapt:(p.adapt||[0,0,0,0]).slice(),roles:(p.roles||[0,0,0]).slice(),resting:0,host:null,partner:null,partnerFlow:0,filterClock:0,filterPulse:0}));
  // Slot IDs index physics arrays; lineage IDs never recycle.
- for(const p of patches)p.lineageId=p.lineageId??p.id;
+ for(const p of patches){p.lineageId=p.lineageId??p.id;p.founders=(p.founders||[p.lineageId]).slice();p.generation=p.generation||0}
  let nextLineageId=patches.reduce((n,p)=>Math.max(n,p.lineageId+1),0),slotRevision=0;
  const edges=model.edges.map(e=>({...e,rest:Math.max(1,distance(patches[e.a],patches[e.b])),flow:0}));
  const lights=(environment.lights||[]).map(l=>({...l}));
@@ -223,6 +223,20 @@ function createTissueWorld(model,environment={}){
  }
  const signals=(environment.signals||[]).map(s=>({...s})),ledger={foodMass:0,foodEnergy:0,solar:0,metabolism:0,growthEnergy:0,solarMass:0,starvation:0,overflow:0,predationWaste:0,predationEnergy:0};
  let time=Number.isFinite(environment.time)?environment.time:0, nextGrowth=time+.5;
+ // Keep the cellular census in the same time series; represented cell count
+ // and tissue slots are different quantities, and must not be conflated.
+ const history=(environment.history||[]).slice(-300).map(q=>({time:q.time,stage:q.stage||'cell',populations:q.populations.map(p=>({...p,mean:p.mean.slice()}))}));
+ let nextCensus=Math.max(time,history.length?history[history.length-1].time+5:time);
+ function census(){
+  const populations=new Map();
+  for(const p of patches){if(p.mass<=0)continue;let q=populations.get(p.team);
+   if(!q){q={team:p.team,count:0,patchCount:0,mass:0,mean:Array(7).fill(0),generation:0,founders:new Set()};populations.set(p.team,q)}
+   q.count+=p.count;q.patchCount++;q.mass+=p.mass;q.generation=Math.max(q.generation,p.generation);
+   for(const founder of p.founders)q.founders.add(founder);
+   for(let i=0;i<7;i++)q.mean[i]+=(i<3?p.traits[i]:p.niche[i-3])*p.mass;
+  }
+  return [...populations.values()].map(q=>({...q,mean:q.mean.map(v=>v/q.mass),founders:q.founders.size})).sort((a,b)=>a.team-b.team);
+ }
  const growthStats={births:0,ownBirths:0,blocked:0,recycled:0},combatStats={bites:0,consumed:0,ownConsumed:0,ownLost:0,kills:0};
  const ecologyStats={filtered:0,stolen:0,exchanged:0,ownFiltered:0,ownStolen:0,ownExchanged:0,resting:0,ownResting:0};
  const physicsStats={uniformSkips:0,regionQueries:0,candidates:0,localCandidates:0,contactRebuilds:0,contactReuse:0,contactCandidates:0};
@@ -573,10 +587,11 @@ function createTissueWorld(model,environment={}){
   if(time>=nextGrowth){nextGrowth=time+.5;growNetwork()}
   resolveContacts(dt);
   differentiate(dt);if(time>=nextOrgans){nextOrgans=time+.5;updateOrgans()}
+  if(time>=nextCensus){history.push({time,stage:'tissue',populations:census()});if(history.length>300)history.shift();nextCensus=time+5;}
  }
  function totals(){return patches.reduce((s,p)=>({mass:s.mass+p.mass,energy:s.energy+p.energy,cellEquivalents:s.cellEquivalents+p.count,active:s.active+(p.mass>0?1:0)}),{mass:0,energy:0,cellEquivalents:0,active:0})}
  updateOrgans();
- return {W,H,patches,edges,organs,lights,food,signals,ledger,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
+ return {W,H,patches,edges,organs,lights,food,signals,ledger,census,history,get slotRevision(){return slotRevision},nutrientStats,nutrientRenewal,autonomousForaging,forageStats,get nutrientRandomState(){return nutrientRandomState},transportStats:organTransport.stats,metabolismStats:organMetabolism.stats,physiologyStats:organPhysiology.stats,growthStats,combatStats,ecologyStats,physicsStats,mechanicsStats:organMechanics?.stats||null,mark,step,totals,get time(){return time}};
 }
 const api={createTissueWorld,createOrganTransport,createOrganMetabolism,createOrganPhysiology,createOrganMechanics};if(typeof module!=="undefined")module.exports=api;else root.TissueWorld=api;
 })(typeof window==="undefined"?globalThis:window);

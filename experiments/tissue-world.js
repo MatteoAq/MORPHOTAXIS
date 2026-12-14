@@ -192,7 +192,7 @@ function createTissueWorld(model,environment={}){
  // checkpoint. Closed test worlds remain closed unless explicitly enabled.
  const nutrientRenewal=environment.nutrientRenewal===true;
  const autonomousForaging=environment.autonomousForaging??nutrientRenewal;
- const forageTargets=[],forageNext=[];
+ const forageTargets=[],forageNext=[],directSignals=[];
  const forageStats={searches:0,foodSteering:0,lightSteering:0};
  let nutrientRandomState=Number.isInteger(environment.nutrientRandomState)?environment.nutrientRandomState>>>0:42;
  const nutrientRand=()=>((nutrientRandomState=(Math.imul(nutrientRandomState,1664525)+1013904223)>>>0)/4294967296);
@@ -238,8 +238,13 @@ function createTissueWorld(model,environment={}){
  }
  function fields(dt){
   const next=patches.map(p=>{
-   let x=0,y=0;const chemical=[0,0,0];
-   if(p.team===1&&p.mass>0)for(const s of signals){const d=distance(p,s),f=s.life/18*Math.max(0,1-d/s.radius);if(s.type<2){if(d>1){const sign=s.type===0?1:-1;x+=(s.x-p.x)/d*f*sign;y+=(s.y-p.y)/d*f*sign}}else chemical[s.type-2]+=f}
+   let x=0,y=0,sx=0,sy=0;const chemical=[0,0,0];
+   if(p.team===1&&p.mass>0)for(const s of signals){const d=distance(p,s),f=s.life/18*Math.max(0,1-d/s.radius);if(s.type<2){if(d>1){const sign=s.type===0?1:-1,dx=(s.x-p.x)/d,dy=(s.y-p.y)/d;x+=dx*f*sign;y+=dy*f*sign;
+    // The cellular stage combines direct signal perception with the
+    // relayed chemical field. Retain the same finite-range stimulus.
+    if(autonomousForaging&&d<s.radius){const strength=(s.type===0?2.3:-2.7)*s.life/18*(1-d/(s.radius+100));sx+=dx*strength;sy+=dy*strength}
+   }}else chemical[s.type-2]+=f}
+   const direct=directSignals[p.id]||(directSignals[p.id]=[0,0]);direct[0]=sx;direct[1]=sy;
    return {x,y,chemical:chemical.map(v=>clamp(v,0,1)),weight:1,cw:1};
   });
   for(const e of edges){const a=patches[e.a],b=patches[e.b];if(a.mass<=0||b.mass<=0)continue;const A=next[e.a],B=next[e.b],k=.68*Math.min(1,e.conductance/Math.sqrt(a.count*b.count));
@@ -480,8 +485,9 @@ function createTissueWorld(model,environment={}){
    // Behavioral steering is evaluated per tissue, never per represented cell.
    const intent=pursuit.get(p.id)||[0,0];let ax=p.relay[0]+intent[0],ay=p.relay[1]+intent[1];
    if(autonomousForaging){
-    // Existing chemical relay retains priority over competing local stimuli.
-    ax+=p.relay[0]*1.3;ay+=p.relay[1]*1.3;
+    // Same direct + relayed stimulus as in the cellular stage. No teleport
+    // or forced motion: stimuli still compete through the normal steering.
+    const direct=directSignals[p.id];ax+=p.relay[0]*1.1+direct[0];ay+=p.relay[1]*1.1+direct[1];
     const steer=(target,k)=>{const dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
     const capacity=Math.max(180,p.initialMass*1.65);
     if(p.mass<capacity-.1&&p.energy<p.mass*2.35){

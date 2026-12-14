@@ -1,0 +1,31 @@
+name: Individual organism regressions
+on:
+  push:
+    branches:
+      - experiment/individual-organisms
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify organism evolution and ecological conservation
+        run: node experiments/organism-world.test.js
+      - name: Install browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Play the mixed-stage game in Chromium
+        run: python experiments/organisms.browser.test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morphotaxis-individual-organisms
+          path: organism-audit/

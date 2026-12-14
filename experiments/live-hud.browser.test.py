@@ -17,7 +17,7 @@ fixture=json.loads(args.fixture.read_text())
 with sync_playwright() as pw:
     executable=os.environ.get('CHROMIUM') or shutil.which('chromium')
     browser=pw.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
-    for width,height in [(1440,900),(800,600),(390,844),(320,640)]:
+    for width,height in [(1440,900),(1101,700),(1024,768),(800,600),(561,700),(560,700),(480,800),(390,844),(320,640)]:
         pg=browser.new_page(viewport={'width':width,'height':height})
         errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
         pg.set_content(html)
@@ -56,13 +56,14 @@ with sync_playwright() as pw:
         pg.screenshot(path=str(args.output/f'overview-{width}.png'))
         layout=pg.evaluate("""()=>{
           const rect=s=>{const b=document.querySelector(s).getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};
-          return {stats:rect('.stats'),bottom:rect('.bottom'),right:rect('.right'),top:rect('.top'),mini:rect('.mini'),energy:rect('#energyTrack'),val:document.querySelector('#energyPercent').textContent};
+          return {stats:rect('.stats'),bottom:rect('.bottom'),right:rect('.right'),top:rect('.top'),mini:rect('.mini'),state:rect('.state'),energy:rect('#energyTrack'),val:document.querySelector('#energyPercent').textContent};
         }""")
         stats, bottom, mini = layout['stats'],layout['bottom'],layout['mini']
         assert layout['top']['right']<layout['right']['x'],layout
         assert stats['right']<=width,layout
         assert stats['bottom']<=bottom['y'] or stats['right']<=bottom['x'],layout
         assert stats['right']<=mini['x'] or stats['y']>=mini['bottom'],layout
+        assert mini['y']>=layout['state']['bottom'] or mini['x']>=layout['state']['right'],layout
         assert layout['energy']['height']==3 and layout['energy']['width']>0,layout
         reserve=pg.evaluate('Math.round(100*own().reduce((s,p)=>s+p.energy,0)/Math.max(1,2.7*own().reduce((s,p)=>s+biomass(p),0)))')
         assert layout['val']==f'{reserve}%',layout

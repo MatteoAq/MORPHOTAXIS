@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {createOrganismWorld,STAGES,DIET_BUDGET,specialization}=require('./organism-world.js');
+const {createOrganismWorld,STAGES,DIET_BUDGET,specialization,feedingYield}=require('./organism-world.js');
 const {createColonyPilot,createMatureColonyPilot}=require('./colony-replay.js');
 const EPS=1e-7;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
@@ -75,6 +75,36 @@ for(const seed of [42,43]){
  for(let i=0;i<240;i++)assert.equal(w.evolve(adult,1/60),false);
  const child=w.split(adult);assert.ok(child);assert.equal(child.adultStage,adult.adultStage);
  assert.equal(w.evolve(player,3),true);
+}
+// Anatomical differentiation changes the actual return on a meal, not
+// merely a descriptive name. The young cell remains flexible.
+for(const type of [0,1,2]){
+ const good=[.05,.05,.05];good[type]=.95;const poor=[.05,.05,.05];
+ const youngA=feedingYield({stage:0,traits:good},type),youngB=feedingYield({stage:0,traits:poor},type);
+ assert.deepEqual(youngA,youngB);
+ const matureA=feedingYield({stage:3,traits:good},type),matureB=feedingYield({stage:3,traits:poor},type);
+ assert.ok(matureA.energy>youngA.energy&&matureB.energy<youngB.energy);
+ assert.ok(matureA.mass>matureB.mass&&matureA.mass<=1&&matureB.mass>0);
+ const w=createOrganismWorld(5,{empty:true,renew:false}),p=w.spawn(500,420,1,400,good,100,3),start=w.totals();
+ w.consume(p,{type,mass:10});
+ close(p.m-start.mass,10*matureA.mass);close(p.energy-start.energy,10*matureA.energy);balance(w,start);
+}
+// Compare equal populations with controlled positions to isolate the
+// existing ecological decision: crowd a single light source, or disperse.
+// This fixture does not establish a victory or serve as a natural replay.
+function lightTerritoryFixture(spread){
+ const w=createOrganismWorld(5,{empty:true,renew:false}),positions=[];
+ for(let i=0;i<8;i++){const l=w.lights[spread?i%2:3],a=i*Math.PI/4,x=l.x+Math.cos(a)*l.r*.1,y=l.y+Math.sin(a)*l.r*.1;const p=w.spawn(x,y,1,160,[.95,.05,.05],264,2);positions.push([p,x,y])}
+ const start=w.totals();
+ for(let i=0;i<600;i++){for(const [p,x,y] of positions){p.x=x;p.y=y;p.vx=p.vy=0}w.step(1/60,{manualIdle:true})}
+ balance(w,start);
+ return {solarEnergy:w.ledger.solarEnergy,growth:w.ledger.solarMass,shares:w.lightZones().map(l=>l.share)};
+}
+{
+ const crowded=lightTerritoryFixture(false),spread=lightTerritoryFixture(true);
+ assert.ok(crowded.shares[3]<.6&&spread.shares.every(v=>v===1));
+ assert.ok(spread.solarEnergy>crowded.solarEnergy*1.5&&spread.growth>crowded.growth);
+ console.log('PASS actual dietary differentiation and light territory tradeoff',JSON.stringify({crowded,spread}));
 }
 // Adaptation is acquired by action, not purchased as a class. Test resource
 // sources separately so an organism cannot learn a parasite role from carrion.

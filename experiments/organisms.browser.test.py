@@ -371,13 +371,10 @@ with sync_playwright() as pw:
     }""")
     print('NATURAL_SUPERCOLONY '+json.dumps(outcome),flush=True)
     (args.output/'supercolony-report.json').write_text(json.dumps(outcome,indent=2))
-    pg.screenshot(path=str(args.output/'supercolony.png'))
     assert outcome['status']['supercolony'] and outcome['status']['ready'] and outcome['status']['count']>=6,outcome
     assert outcome['dietBound'] and len(outcome['paths'])==outcome['status']['count'],outcome
     assert outcome['enteredAt'] is not None and outcome['establishedAt'] is not None and outcome['stats']['autoBirths']>0,outcome
     assert max(abs(outcome['massError']),abs(outcome['energyError']))<1e-5 and not errors,outcome
-    assert pg.locator('#state').inner_text()=='Сверхколония'
-    assert pg.locator('#count').inner_text()==str(outcome['status']['count'])
     assert pg.locator('#menuTitle').inner_text()=='Сверхколония сформирована'
     assert pg.locator('#resultLiving').inner_text()==str(outcome['status']['count'])
     assert pg.locator('#resultBirths').inner_text()==str(outcome['stats']['divisions'])
@@ -385,5 +382,8 @@ with sync_playwright() as pw:
     pg.screenshot(path=str(args.output/'natural-victory.png'))
     pg.click('#continue')
     assert pg.locator('#menu').is_hidden() and pg.evaluate('completed&&!paused&&!dead')
+    assert pg.locator('#state').inner_text()=='Сверхколония'
+    assert pg.locator('#count').inner_text()==str(outcome['status']['count'])
+    pg.screenshot(path=str(args.output/'supercolony.png'))
     print('PASS natural cell-to-supercolony browser gameplay',flush=True)
     pg.close();browser.close()

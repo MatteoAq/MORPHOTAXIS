@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - experiment/individual-organisms
+      - main
   workflow_dispatch:
 jobs:
   verify:
@@ -16,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify published offline build
+        run: python build.py --check
       - name: Verify organism evolution and ecological conservation
         run: node experiments/organism-world.test.js
       - name: Install browser

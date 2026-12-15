@@ -479,11 +479,11 @@ with sync_playwright() as pw:
     errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
     pg.set_content(frozen)
     pg.click('#start')
-    pg.add_script_tag(content=(root/'colony-replay.js').read_text())
+    pg.add_script_tag(content=(root/'territory-replay.js').read_text())
     outcome=pg.evaluate("""()=>{
       world=createOrganismWorld(42);playing=true;paused=false;dead=false;tissueView=false;
       lightLayer.clear();select(0);const p=core(),initial=world.totals();
-      const pilot=createColonyPilot(world,{divide,enter:enterColony,mark(x,y,type){select(type);placeSignal({x,y})},clear:()=>$('clear').click(),advance});
+      const pilot=createTerritoryPilot(world,{divide,enter:enterColony,mark(x,y,type){select(type);return placeSignal({x,y})},move(s,x,y){select(s.type);movingMarker=s;return placeSignal({x,y})},remove(s){return world.removeMarker(s)},advance});
       for(let i=0;i<60*720&&pilot.step();i++){}
       const enteredAt=pilot.enteredAt;
       const status=world.colonyStatus(),totals=world.totals(),l=world.ledger,own=world.ownMembers();

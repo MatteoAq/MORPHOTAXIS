@@ -386,4 +386,47 @@ with sync_playwright() as pw:
     assert pg.locator('#count').inner_text()==str(outcome['status']['count'])
     pg.screenshot(path=str(args.output/'supercolony.png'))
     print('PASS natural cell-to-supercolony browser gameplay',flush=True)
-    pg.close();browser.close()
+    pg.close()
+    # Full natural game using each mature coordination path. No mass,
+    # evolution or population fixtures; all actions pass through game controls.
+    for strategy in ('central','distributed'):
+        pg=browser.new_page(viewport={'width':1440,'height':900})
+        errors=[];pg.on('pageerror',lambda e: errors.append(str(e)))
+        pg.set_content(frozen)
+        pg.click('#start')
+        pg.add_script_tag(content=(root/'colony-replay.js').read_text())
+        pg.evaluate("""strategy=>{
+          world=createOrganismWorld(42);lightLayer.clear();select(0);
+          window.matureInitial=world.totals();
+          window.maturePilot=createMatureColonyPilot(world,{
+            divide,enter:enterColony,mark(x,y,type){select(type);placeSignal({x,y})},
+            clear:()=>$('clear').click(),pulse(x,y){select(5);return placeSignal({x,y})},advance,
+            resume(){window.matureVictory={time:world.time,title:$('menuTitle').textContent,completed,paused};$('continue').click()}
+          },strategy)
+        }""",strategy)
+        # Bound each evaluation to ten seconds of simulated play.
+        for chunk in range(90):
+            running=pg.evaluate("""()=>{let running=true;for(let i=0;i<600&&running;i++)running=maturePilot.step();return running}""")
+            if not running:break
+        result=pg.evaluate("""()=>{
+          const report=maturePilot.report(),totals=world.totals(),l=world.ledger,initial=matureInitial;
+          return {...report,time:world.time,victory:window.matureVictory,completed,paused,dead,
+            massError:totals.mass-initial.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
+            energyError:totals.energy-initial.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy}
+        }""")
+        print('MATURE_BROWSER_STRATEGY '+json.dumps(result),flush=True)
+        (args.output/f'mature-{strategy}-report.json').write_text(json.dumps(result,indent=2))
+        assert result['status']['supercolony'] and result['status']['ready'] and result['held']>=30,result
+        assert result['completed'] and not result['paused'] and not result['dead'],result
+        assert result['victory']['title']=='Сверхколония сформирована' and result['victory']['completed'] and result['victory']['paused'],result
+        if strategy=='central':
+            assert result['network']['counts']['central']>0 and result['hubAt'] is not None and result['network']['impulses']>0,result
+        else:
+            assert result['network']['counts']['distributed']>0 and result['network']['impulses']==0 and not result['everCentral'],result
+        assert max(abs(result['massError']),abs(result['energyError']))<1e-5 and not errors,result
+        pg.evaluate('autoZoom=true;updateHUD();for(let i=0;i<240;i++)updateCamera(1/60,core());render(world.time);updateHUD()')
+        assert pg.locator('#menu').is_hidden() and pg.locator('#state').inner_text()=='Сверхколония'
+        pg.screenshot(path=str(args.output/f'mature-{strategy}.png'))
+        print('PASS natural mature browser strategy',strategy,flush=True)
+        pg.close()
+    browser.close()

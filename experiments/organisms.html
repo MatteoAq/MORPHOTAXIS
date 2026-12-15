@@ -41,7 +41,7 @@ function showOutcome(success){
  if(success)completed=true;else dead=true;
  paused=true;acc=0;keys.clear();pointer.down=false;
  $("menuTitle").classList.add("outcome-title");$("menuTitle").textContent=success?"Сверхколония сформирована":world.collective.active?"Колония погибла":"Организм погиб";
- $("outcomeKicker").textContent=success?"ЭВОЛЮЦИЯ ЗАВЕРШЕНА":completed?"ЖИЗНЕННЫЙ ЦИКЛ ЗАВЕРШЁН":"ЭВОЛЮЦИЯ ПРЕРВАНА";
+ $("outcomeKicker").textContent=success?"ЦЕЛЬ ДОСТИГНУТА":completed?"ЖИЗНЕННЫЙ ЦИКЛ ЗАВЕРШЁН":"ЭВОЛЮЦИЯ ПРЕРВАНА";
  const labels={central:"нервный центр",distributed:"распределённая сеть",decentralized:"независимые организмы"};
  $("outcomeCopy").textContent=success?"Жизнеспособных групп: "+group.viableGroups+". Разделённые территории удерживались 30 секунд. Координация: "+labels[n.mode]+". Можно продолжить развитие в этом мире.":completed?"Сверхколония была сформирована, но её жизненный цикл закончился. Начните новый мир, чтобы исследовать другой путь развития.":world.collective.active?"Популяция вымерла. Попробуйте другую пищевую специализацию и распределите организмы между источниками ресурсов.":"Основной организм погиб до перехода к колонии. Попробуйте другую пищевую специализацию и создайте самостоятельное потомство.";
  $("resultTime").textContent=minutes+":"+String(seconds%60).padStart(2,"0");$("resultBirths").textContent=String(world.stats.divisions);$("resultLiving").textContent=String(group.count);
@@ -110,6 +110,13 @@ function render(t){
   for(const w of n.waves){const p=byId.get(w.id),life=Math.max(0,1-(t-w.born)/3);if(life<=0)continue;ctx.strokeStyle=rgba('#91d9e3',life*.8);ctx.beginPath();ctx.arc(p?.x??w.x,p?.y??w.y,10+(1-life)*170,0,Math.PI*2);ctx.stroke()}ctx.restore();
  }
  bodies.sort((a,b)=>(a.id===core()?.id)-(b.id===core()?.id));for(const c of bodies)visualOrganism(c,t);
+ if(world.collective.active){
+  // Two short, screen-sized brackets identify descendants independently
+  // of their food-derived color. They do not represent physical objects.
+  ctx.save();ctx.strokeStyle='#d5fff1';ctx.lineWidth=1.6/zoom;ctx.lineCap='round';
+  for(const c of bodies){if(c.team!==1)continue;const radius=Math.max(9/zoom,world.r(c)*1.44+3/zoom),a=Math.min(.40,7/(radius*zoom));ctx.beginPath();for(const k of [-Math.PI/2,Math.PI/2]){ctx.moveTo(c.x+Math.cos(k-a)*radius,c.y+Math.sin(k-a)*radius);ctx.arc(c.x,c.y,radius,k-a,k+a)}ctx.stroke()}
+  ctx.restore();
+ }
  visualEffects(t);ctx.restore();
 }
 // Only mutate readouts when their displayed value changes. The minimap still
@@ -133,7 +140,7 @@ function updatePhenotype(c,group){
 function updateHUD(){
  const c=core(),group=world.collective.active?world.colonyStatus():null,stage=group?.highest??c?.stage??0,enabled=stage>=1&&!!c;for(const id of signalIds.slice(2,5))hudProperty(id,"hidden",!enabled);hudProperty("pulse","hidden",!world.canPulse());if((!enabled&&mode>=2)||(mode===5&&!world.canPulse()))select(0);
  hudProperty("state","textContent",group?(group.supercolony?"Сверхколония":"Колония"):stageNames[stage]);hudProperty("inspect","hidden",!enabled||!!group);hudAttribute("inspect","aria-pressed",String(enabled&&!group&&tissueView));
- const colonyAvailable=world.canEnterCollective();hudProperty("collective","hidden",!colonyAvailable);hudProperty("collective","disabled",!playing||paused||dead);hudProperty("split","hidden",!!group);hudProperty("fusion","hidden",!!group);hudProperty("colonyGoal","hidden",!group&&(!enabled||colonyAvailable));hudProperty("scaleLabel","textContent",group?"Популяция":"Уровень");
+ const colonyAvailable=world.canEnterCollective();hudProperty("collective","hidden",!colonyAvailable);hudProperty("collective","disabled",!playing||paused||dead);hudProperty("split","hidden",!!group);hudProperty("fusion","hidden",!!group);hudProperty("colonyGoal","hidden",!group&&!enabled);hudProperty("scaleLabel","textContent",group?"Популяция":"Уровень");
  hudProperty("controls","innerHTML",group?"ЛКМ / ПКМ / карта – метка<br>WASD – камера · X – удалить метки":"ЛКМ / WASD – движение<br>ПКМ / карта – сигнал");
  hudProperty("split","disabled",!playing||paused||dead||!world.canSplit(c));hudProperty("fusion","disabled",!fusionPair());
  hudProperty("mini","hidden",false);
@@ -141,7 +148,7 @@ function updateHUD(){
  hudProperty("mass","textContent",mass.toFixed(1));hudProperty("energy","textContent",energy.toFixed(0));hudProperty("count","textContent",String(group?group.count:stage+1));hudWidth("energybar",energyPercent);hudProperty("energyPercent","textContent",energyPercent+"%");hudAttribute("energyTrack","aria-valuenow",String(energyPercent));hudClass("energyTrack","low",energyPercent<25);
  const threshold=STAGES[stage].evolve,rules=world.COLONY_RULES,progress=group?(group.supercolony?100:Math.round(40*Math.min(1,group.count/rules.minMembers)+(group.ready?30+30*Math.min(1,group.stable/rules.hold):0))):threshold===null?100:Math.min(100,Math.round(mass/threshold*100));
  hudWidth("growthbar",progress);hudProperty("growthPercent","textContent",group?(group.supercolony?"MAX":group.ready?Math.floor(group.stable)+"/"+rules.hold+"с":group.count+"/"+rules.minMembers):threshold===null?"MAX":progress+"%");hudAttribute("growthTrack","aria-valuenow",String(progress));hudAttribute("growthTrack","aria-label",group?"Формирование сверхколонии":"Прогресс эволюции");hudProperty("growthTrack","title",group?"Сверхколония: 6 организмов, две жизнеспособные группы по 2+, разделённые на 600, устойчивость 30 секунд":threshold===null?"Высшая стадия":"Следующая стадия: "+threshold+" биомассы и 3 секунды с запасом энергии");
- const goal=group?(group.supercolony?"Сверхколония · устойчивых групп: "+group.viableGroups:group.count<rules.minMembers?"Размножение: "+group.count+"/"+rules.minMembers+" · метки роста действуют до удаления":group.ready?"Удерживайте группы: "+Math.floor(group.stable)+"/"+rules.hold+" с":"Групп: "+group.viableGroups+"/2 · расстояние "+Math.round(group.separation)+"/"+rules.separation+" · разделите популяцию метками"):enabled?(world.canSplit(c)?"Создайте потомство (Q), затем перейдите к колонии":"Для колонии: "+Math.min(STAGES[stage].reproduce,Math.floor(mass))+"/"+STAGES[stage].reproduce+" биомассы и запас энергии"):"";
+ const goal=group?(group.supercolony?"Сверхколония · устойчивых групп: "+group.viableGroups:group.count<rules.minMembers?"Размножение: "+group.count+"/"+rules.minMembers+" · метки роста действуют до удаления":group.ready?"Удерживайте группы: "+Math.floor(group.stable)+"/"+rules.hold+" с":"Групп: "+group.viableGroups+"/2 · расстояние "+Math.round(group.separation)+"/"+rules.separation+" · разделите популяцию метками"):enabled?(colonyAvailable?"Переход необратим: только сигналы. Можно сначала развить тело.":world.canSplit(c)?"Создайте потомство (Q), затем перейдите к колонии":"Для колонии: "+Math.min(STAGES[stage].reproduce,Math.floor(mass))+"/"+STAGES[stage].reproduce+" биомассы и запас энергии"):"";
  hudProperty("colonyGoal","textContent",goal);hudProperty("colonyGoal","title",group?"Группа жизнеспособна, если в ней не менее двух организмов и энергия ≥ 85% биомассы. Для расселения используйте притяжение и отталкивание. Метки действуют до удаления.":"Колония состоит из самостоятельных потомков. Размножение требует достаточной биомассы, энергии и завершения восстановления.");
  hudProperty("tissueHint","textContent",group?"":threshold===null?"Высшая стадия":mass>=threshold&&energy<mass*1.1?"Нужно больше энергии для эволюции":mass>=threshold?"Эволюция: "+Math.min(3,c.evolutionTime).toFixed(1)+" / 3 с":"До эволюции: "+Math.max(0,threshold-mass).toFixed(0)+" биомассы");
  updatePhenotype(c,group);

@@ -1,78 +1,844 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>MORPHOTAXIS</title><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071617;color:#dce7dc;font:13px system-ui,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}button:focus-visible{outline:1px solid #e7f2c7;outline-offset:5px}button:disabled{opacity:.23;cursor:default}#hud{position:absolute;inset:0;pointer-events:none}#hud button{pointer-events:auto}.top{position:absolute;top:24px;left:30px;display:flex;align-items:baseline;gap:12px}.brand{font-size:11px;letter-spacing:3.4px;font-weight:650;color:#8aa69a}.version{color:#58776e;font-size:10px}.stats{position:absolute;left:30px;bottom:32px;display:grid;grid-template-columns:repeat(3,auto);column-gap:24px;align-items:end}.stat{display:flex;flex-direction:column-reverse;gap:4px}.stat span{font-size:10px;color:#8eaa9d}.stat strong{font:300 28px/1 system-ui;font-variant-numeric:tabular-nums;color:#e3efdf}.track{display:none}.traits{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,max-content);gap:5px 16px;margin-top:17px}.trait:nth-child(n+4){opacity:.85}.trait{display:flex;align-items:center;gap:5px;font-size:10px;color:#92a89d}.trait b{width:22px;height:2px;background:#28453e}.trait i{display:block;height:100%}.trait span:last-child{font-variant-numeric:tabular-nums;min-width:14px}.right{position:absolute;right:26px;top:20px;display:flex;gap:9px;align-items:center}.right button{color:#9cbaaa;padding:7px}.right button:hover{color:#fff}.bottom{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:flex;align-items:end;gap:20px}.bottom button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:0;min-width:42px;color:#92b2a1;font-size:10px}.bottom button svg{width:42px;height:42px;overflow:visible;stroke:currentColor;fill:none;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}.bottom button:hover,.bottom button.active{color:#e2f5c5}.bottom button.active svg{filter:drop-shadow(0 0 7px #c4eeac66)}.bottom kbd{font:9px system-ui;color:#688d7a}.bottom button#clear{min-width:22px;align-self:center;font-size:22px}.hint{position:absolute;right:30px;bottom:32px;color:#819d90;font-size:11px;line-height:1.7;text-align:right}.mini{position:absolute;right:30px;bottom:102px;width:145px;height:100px;opacity:.8}.mini[hidden]{display:none}.overlay{position:absolute;inset:0;background:linear-gradient(90deg,#061515f0 0%,#061515ad 28%,transparent 80%);display:flex;align-items:center;padding:clamp(28px,9vw,140px)}.overlay[hidden]{display:none}.menu{text-align:left}.menu h1{font-size:clamp(26px,5vw,76px);font-weight:250;letter-spacing:.13em;margin:0 0 44px;color:#e6f3db}.menu button{padding:10px 0;border-bottom:1px solid #b1dbb2;font-size:17px;letter-spacing:.04em}.menu button:hover{color:#e9ffbb}.menu small{display:block;margin-top:22px;color:#8da99e}.mode{position:absolute;top:60%;left:50%;transform:translateX(-50%);color:#e1eee3;font-size:12px;opacity:0;transition:opacity .2s}.mode.show{opacity:1}.state{position:absolute;top:24px;left:50%;transform:translateX(-50%);font-size:11px;color:#9ebbad;letter-spacing:.08em}.signalkey{color:#d5e7be}@media(max-width:850px){.top{left:15px;top:15px}.right{right:12px;top:10px}.stats{left:15px;bottom:88px;column-gap:16px}.stat strong{font-size:22px}.traits{gap:9px;flex-wrap:wrap}.hint{right:15px;bottom:95px;font-size:10px}.mini{right:15px;bottom:150px;width:90px;height:62px}.bottom{bottom:15px;gap:12px}.bottom button svg{width:34px;height:34px}.state{top:48px}.bottom kbd{display:none}}@media(max-width:500px){.hint{display:none}.traits{max-width:220px}.mini{bottom:90px}.brand{letter-spacing:2px}.state{font-size:10px}}.bottom button[hidden]{display:none}.bottom .regional{color:var(--signal-color)}#feed{--signal-color:#a1ce71}#guard{--signal-color:#e79a76}#grow{--signal-color:#85b9da}.bottom .regional.active svg{filter:drop-shadow(0 0 7px currentColor)}.bottom .regional.active span{color:#e2f5c5}.bottom:has(.regional:not([hidden])){gap:12px}.bottom:has(.regional:not([hidden])) button{min-width:36px}.bottom:has(.regional:not([hidden])) button svg{width:34px;height:34px}@media(max-width:1100px){.bottom:has(.regional:not([hidden])){bottom:20px}.stats:has(~.bottom .regional:not([hidden])){bottom:95px}.hint:has(~.mini:not([hidden])){bottom:95px}}@media(max-width:560px){.bottom:has(.regional:not([hidden])){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:calc(100% - 24px);gap:10px 4px;justify-items:center}.bottom:has(.regional:not([hidden])) button{width:100%;min-width:0}.bottom:has(.regional:not([hidden])) button svg{width:29px;height:29px}.stats:has(~.bottom .regional:not([hidden])){bottom:155px}.mini:not([hidden]){bottom:155px}}
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>MORPHOTAXIS</title><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071617;color:#dce7dc;font:13px system-ui,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}button:focus-visible{outline:1px solid #e7f2c7;outline-offset:5px}button:disabled{opacity:.23;cursor:default}#hud{position:absolute;inset:0;pointer-events:none}#hud button{pointer-events:auto}.top{position:absolute;top:24px;left:30px;display:flex;align-items:baseline;gap:12px}.brand{font-size:11px;letter-spacing:3.4px;font-weight:650;color:#8aa69a}.version{color:#58776e;font-size:10px}.stats{position:absolute;left:30px;bottom:32px;display:grid;grid-template-columns:repeat(3,auto);column-gap:24px;align-items:end}.stat{display:flex;flex-direction:column-reverse;gap:4px}.stat span{font-size:10px;color:#8eaa9d}.stat strong{font:300 28px/1 system-ui;font-variant-numeric:tabular-nums;color:#e3efdf}.track{display:none}.traits{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,max-content);gap:5px 16px;margin-top:17px}.trait:nth-child(n+4){opacity:.85}.trait{display:flex;align-items:center;gap:5px;font-size:10px;color:#92a89d}.trait b{width:22px;height:2px;background:#28453e}.trait i{display:block;height:100%}.trait span:last-child{font-variant-numeric:tabular-nums;min-width:14px}.right{position:absolute;right:26px;top:20px;display:flex;gap:9px;align-items:center}.right button{color:#9cbaaa;padding:7px}.right button:hover{color:#fff}.bottom{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:flex;align-items:end;gap:20px}.bottom button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:0;min-width:42px;color:#92b2a1;font-size:10px}.bottom button svg{width:42px;height:42px;overflow:visible;stroke:currentColor;fill:none;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}.bottom button:hover,.bottom button.active{color:#e2f5c5}.bottom button.active svg{filter:drop-shadow(0 0 7px #c4eeac66)}.bottom kbd{font:9px system-ui;color:#688d7a}.bottom button#clear{min-width:22px;align-self:center;font-size:22px}.hint{position:absolute;right:30px;bottom:32px;color:#819d90;font-size:11px;line-height:1.7;text-align:right}.mini{position:absolute;right:30px;bottom:102px;width:145px;height:100px;opacity:.8}.mini[hidden]{display:none}.mini:not([hidden]){pointer-events:auto;cursor:crosshair}.mini:hover{opacity:1}.overlay{position:absolute;inset:0;background:linear-gradient(90deg,#061515f0 0%,#061515ad 28%,transparent 80%);display:flex;align-items:center;padding:clamp(28px,9vw,140px)}.overlay[hidden]{display:none}.menu{text-align:left}.menu h1{font-size:clamp(26px,5vw,76px);font-weight:250;letter-spacing:.13em;margin:0 0 44px;color:#e6f3db}.menu button{padding:10px 0;border-bottom:1px solid #b1dbb2;font-size:17px;letter-spacing:.04em}.menu button:hover{color:#e9ffbb}.menu small{display:block;margin-top:22px;color:#8da99e}.mode{position:absolute;top:60%;left:50%;transform:translateX(-50%);color:#e1eee3;font-size:12px;opacity:0;transition:opacity .2s;max-width:min(360px,calc(100% - 32px));width:max-content;text-align:center;line-height:1.45;text-shadow:0 1px 5px #06131c,0 1px 9px #06131c}.mode.show{opacity:1}@media(max-width:850px){.mode{top:34%}}.state{position:absolute;top:24px;left:50%;transform:translateX(-50%);font-size:11px;color:#9ebbad;letter-spacing:.08em}.signalkey{color:#d5e7be}@media(max-width:850px){.top{left:15px;top:15px}.right{right:12px;top:10px}.stats{left:15px;bottom:88px;column-gap:16px}.stat strong{font-size:22px}.traits{gap:9px;flex-wrap:wrap}.hint{right:15px;bottom:95px;font-size:10px}.mini{right:15px;bottom:150px;width:90px;height:62px}.bottom{bottom:15px;gap:12px}.bottom button svg{width:34px;height:34px}.state{top:48px}.bottom kbd{display:none}}@media(max-width:500px){.hint{display:none}.traits{max-width:220px}.mini{bottom:90px}.brand{letter-spacing:2px}.state{font-size:10px}}.bottom button[hidden]{display:none}.bottom .regional{color:var(--signal-color)}#feed{--signal-color:#a1ce71}#guard{--signal-color:#e79a76}#grow{--signal-color:#85b9da}.bottom .regional.active svg{filter:drop-shadow(0 0 7px currentColor)}.bottom .regional.active span{color:#e2f5c5}.bottom:has(.regional:not([hidden])){gap:12px}.bottom:has(.regional:not([hidden])) button{min-width:36px}.bottom:has(.regional:not([hidden])) button svg{width:34px;height:34px}@media(max-width:1280px){.bottom:has(.regional:not([hidden])){bottom:20px}.stats:has(~.bottom .regional:not([hidden])){bottom:95px}.hint:has(~.mini:not([hidden])){bottom:95px}}@media(max-width:560px){.bottom:has(.regional:not([hidden])){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:calc(100% - 24px);gap:10px 4px;justify-items:center}.bottom:has(.regional:not([hidden])) button{width:100%;min-width:0}.bottom:has(.regional:not([hidden])) button svg{width:29px;height:29px}.stats:has(~.bottom .regional:not([hidden])){bottom:155px}.mini:not([hidden]){bottom:155px}}
 /* HUD reads as an instrument layer, not a row of cards. */
 #hud:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#06131cba 0%,transparent 12%,transparent 76%,#06131ce8 100%);pointer-events:none;z-index:-1}#hud{isolation:isolate}body:has(#menu:not([hidden])) #hud{visibility:hidden}.brand{font-size:13px;color:#c3e3da;letter-spacing:3.1px}.version{color:#8eaea7}.state{color:#c1dfd6;font-size:12px}.stat span,.trait,.hint{color:#b0cbc3}.stat strong{font-size:31px;color:#e5fff2}.traits{gap:7px 17px}.trait b{width:26px;height:3px}.bottom button{color:#bed9d0;font-size:11px}.bottom kbd{color:#a1bcb3}.bottom button:disabled{opacity:.33}.right button{color:#c6e0d8}.overlay{background:linear-gradient(90deg,#06131df7 0%,#06131dc9 34%,#06131d22 74%,transparent);padding:clamp(28px,8vw,130px)}.menu h1{font-size:clamp(28px,5vw,76px);letter-spacing:.085em;font-weight:350;margin-bottom:32px}.menu small{color:#99b9b1}.menu button{color:#c9f8df;font-size:18px;border-color:#94e4c4}.menu button:hover{color:white}@media(max-width:850px){.stat strong{font-size:23px}.brand{font-size:11px}.bottom button{font-size:10px}}
 
-@media(min-width:851px){.mini:not([hidden]){bottom:120px}}@media(min-width:561px) and (max-width:850px){.mini:not([hidden]){bottom:178px}}
-</style></head><body><canvas id="field"></canvas><div id="hud"><div class="top"><div class="brand">MORPHOTAXIS</div><span class="version">0.9.8</span></div><div class="stats"><div class="stat"><span>Биомасса</span><strong id="mass">–</strong></div><div class="stat"><span>Энергия</span><strong id="energy">–</strong></div><div class="track"><i id="energybar"></i></div><div class="stat"><span>Клетки</span><strong id="count">1</strong></div><div class="traits" id="traits"></div></div><div class="state" id="state">Одиночная клетка</div><div class="right"><button id="pause" aria-label="Пауза">Ⅱ</button><button id="restart">Заново</button></div><div class="bottom"><button id="split"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 8C8 3 2 17 9 29s19 8 13-7C16 9 28 5 35 13s6 22-4 24"/> <path d="M22 6v32" stroke-dasharray="2 4" opacity=".45"/></svg><span>Деление <kbd>Q</kbd></span></button><button id="fusion"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M21 11a11 11 0 1 0 0 22m2-22a11 11 0 1 1 0 22"/><path d="M8 22h12m-5-4 5 4-5 4m21-4H24m5-4-5 4 5 4"/></svg><span>Слияние <kbd>E</kbd></span></button><button id="attract"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="3" fill="currentColor"/><circle cx="22" cy="22" r="10" stroke-dasharray="2 3"/><path d="M22 2v10m-4-4 4 4 4-4m-4 34V32m-4 4 4-4 4 4M2 22h10m-4-4 4 4-4 4m34-4H32m4-4-4 4 4 4"/></svg><span>Притяжение <kbd>1</kbd></span></button><button id="repel"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="3" fill="currentColor"/><circle cx="22" cy="22" r="10" stroke-dasharray="2 3"/><path d="M22 12V2m-4 4 4-4 4 4m-4 26v10m-4-4 4 4 4-4M12 22H2m4-4-4 4 4 4m26-4h10m-4-4 4 4-4 4"/></svg><span>Отталкивание <kbd>2</kbd></span></button><button id="feed" class="regional" hidden title="Усилить добычу пищи"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="7"/><path d="M22 4v9m0 18v9M4 22h9m18 0h9M9 9l6 6m14 14 6 6M9 35l6-6m14-14 6-6"/><circle cx="22" cy="22" r="2" fill="currentColor"/></svg><span>Питание <kbd>3</kbd></span></button><button id="guard" class="regional" hidden title="Защитная реакция тканей"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 38 11v12c0 8-7 14-16 17C13 37 6 31 6 23V11Z"/><path d="M22 10 32 15v8c0 5-4 9-10 12-6-3-10-7-10-12v-8Z"/><circle cx="22" cy="22" r="3"/></svg><span>Защита <kbd>4</kbd></span></button><button id="grow" class="regional" hidden title="Стимулировать рост тканей"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 39V20m0 8-12-9m12 4 12-9m-12 6V7"/><circle cx="22" cy="5" r="3"/><circle cx="8" cy="17" r="4"/><circle cx="36" cy="12" r="4"/><circle cx="22" cy="39" r="3"/></svg><span>Рост <kbd>5</kbd></span></button><button id="clear" title="Удалить сигналы">×</button></div><div class="hint"><span id="controls">ЛКМ / WASD – движение<br>ПКМ – сигнал</span><br>Колесо – масштаб · F – авто<br><span id="tissueHint"></span></div><canvas class="mini" id="mini" width="300" height="208"></canvas><div class="mode" id="message"></div></div><div class="overlay" id="menu"><div class="menu"><h1 id="menuTitle">MORPHOTAXIS</h1><button id="start">Начать</button><small>0.9.8</small></div></div><script src="sim.js"></script><script src="visual.js"></script><script>
+@media(min-width:851px){.mini:not([hidden]){bottom:120px}}@media(min-width:561px) and (max-width:1280px){.mini:not([hidden]){bottom:178px}}
+
+/* Live readouts: energy capacity and adaptation remain comparable across both scales. */
+.stats .stat{display:grid;grid-template-rows:auto auto 3px;gap:4px;align-items:end}.stat strong{grid-row:1}.stat>span{grid-row:2;white-space:nowrap}.stat .track{display:block;grid-row:3;height:3px;background:#31534c;width:100%;border-radius:1px;overflow:hidden}.track i{display:block;height:100%;background:#a5d7a4}.track.low i{background:#e79a76}.stat em{font-size:10px;font-style:normal;color:#a6c8b7;margin-left:3px;font-variant-numeric:tabular-nums}.trait span:last-child{min-width:28px;text-align:right}.trait b{width:32px}.right button#inspect[aria-pressed="true"]{color:#e2f5c5;text-decoration:underline;text-underline-offset:5px}.right button[hidden]{display:none}
+@media(max-width:560px){.top .version{display:none}.bottom:has(.regional:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:560px){.mini:not([hidden]){top:76px;bottom:auto}}
+@media(max-width:500px){.right{gap:4px}.right button{padding:5px}.trait b{width:22px}.trait span:last-child{min-width:25px}.traits{max-width:none;gap:5px 8px}.stats{column-gap:12px}.stat em{font-size:9px}}
+.light-readout{color:#d5dcae;opacity:1!important}.light-readout i{background:#d6db91}.light-readout .low-light{color:#e79a76}
+@media(max-width:560px){.hint:has(~.mini:not([hidden])){bottom:155px}}
+.evolution-track i{background:#85b9da}.state{white-space:nowrap;letter-spacing:.045em}
+@media(max-width:560px){.bottom:not(:has(.regional:not([hidden]))){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:calc(100% - 24px);gap:4px;justify-items:center}.bottom:not(:has(.regional:not([hidden]))) button{width:100%;min-width:0}.bottom:not(:has(.regional:not([hidden]))) button svg{width:28px;height:28px}.bottom button span{text-align:center}.state{font-size:11px}}
+@media(max-width:350px){.bottom button{font-size:9px}.bottom button span{overflow-wrap:anywhere}.right button{font-size:11px}.brand{letter-spacing:1.6px}}
+.collective-action,.colony-goal{grid-column:1/-1;justify-self:start;margin-top:8px;max-width:290px;text-align:left;font-size:11px;line-height:1.35}.collective-action{padding:7px 0 4px;color:#d4efbc;border-bottom:1px solid #94bf99}.collective-action:hover{color:#fff}.colony-goal{color:#b0cbc3}.collective-action[hidden],.colony-goal[hidden]{display:none}@media(max-width:560px){.colony-goal{max-width:calc(100vw - 40px);font-size:10px}.collective-action{font-size:10px}}
+.phenotype{grid-column:1/-1;justify-self:start;margin-top:12px;max-width:290px;color:#d4efbc;font-size:11px;line-height:1.35}.phenotype-label{color:#8eaa9d;margin-right:5px}.stats .traits{margin-top:7px}.phenotype[hidden]{display:none}@media(max-width:560px){.phenotype{font-size:10px;max-width:270px;margin-top:9px}}
+.network-readout{grid-column:1/-1;color:#abdadb;font-size:11px;line-height:1.35;max-width:290px;margin-top:3px}.network-readout[hidden]{display:none}#pulse{--signal-color:#91d9e3}@media(max-width:560px){.network-readout{font-size:10px;max-width:270px}}
+.menu{max-width:min(620px,100%)}.menu .outcome-title{font-size:clamp(28px,4.2vw,60px);letter-spacing:.015em;margin:0 0 18px;line-height:1.04}.menu .outcome-kicker{display:block;color:#a8d7ba;letter-spacing:.16em;font-size:10px;font-weight:650;margin-bottom:12px}.menu .outcome-copy{font-size:14px;max-width:360px;line-height:1.55;color:#b5cbc5;margin:0 0 24px}.menu .outcome-summary{display:flex;flex-wrap:wrap;gap:12px 26px;margin:0 0 24px}.outcome-summary div{display:grid;gap:3px}.outcome-summary dt{font-size:10px;color:#90b0a7}.outcome-summary dd{font-size:23px;font-weight:350;margin:0;color:#e5fff2;font-variant-numeric:tabular-nums}.menu .menu-actions{display:flex;gap:20px;align-items:baseline;flex-wrap:wrap}.menu #continue{color:#e5f7c7}.menu .outcome-summary[hidden],.menu .outcome-copy[hidden],.menu .outcome-kicker[hidden],.menu button[hidden],.menu small[hidden]{display:none}@media(max-width:500px){.menu .outcome-summary{gap:10px 19px;margin-bottom:19px}.outcome-summary dd{font-size:20px}.menu .outcome-copy{font-size:12px;margin-bottom:20px}.menu .menu-actions{gap:14px}.menu .menu-actions button{font-size:15px}}
+</style></head><body><canvas id="water" style="position:absolute;inset:0;pointer-events:none" aria-hidden="true"></canvas><canvas id="field" style="position:absolute;inset:0"></canvas><canvas id="vignette" style="position:absolute;inset:0;pointer-events:none" aria-hidden="true"></canvas><div id="hud"><div class="top"><div class="brand">MORPHOTAXIS</div><span class="version">Эволюция</span></div><div class="stats"><div class="stat"><span>Биомасса</span><strong id="mass">–</strong></div><div class="stat"><span>Энергия <em id="energyPercent">–</em></span><strong id="energy">–</strong><div class="track" id="energyTrack" role="meter" aria-label="Запас энергии" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="energybar"></i></div></div><div class="stat"><span id="countLabel"><span id="scaleLabel">Уровень</span> <em id="growthPercent">0%</em></span><strong id="count">1</strong><div class="track evolution-track" id="growthTrack" role="meter" aria-label="Прогресс эволюции" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="growthbar"></i></div></div><div class="phenotype"><span class="phenotype-label" id="phenotypeLabel">Путь</span><span id="phenotype" title="Специализация формируется автоматически.">Универсал</span></div><div id="network" class="network-readout" hidden></div><div class="traits" id="traits"></div><button id="collective" class="collective-action" hidden title="Перейти к управлению популяцией через сигналы (C)">Управлять колонией · C</button><div id="colonyGoal" class="colony-goal" hidden aria-live="polite"></div></div><div class="state" id="state">Клетка</div><div class="right"><button id="inspect" hidden aria-pressed="false" title="Функциональные зоны (T)">Функции</button><button id="pause" aria-label="Пауза">Ⅱ</button><button id="restart">Заново</button></div><div class="bottom"><button id="split" title="Создать самостоятельное потомство; для эволюции размножение не требуется (Q)"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 8C8 3 2 17 9 29s19 8 13-7C16 9 28 5 35 13s6 22-4 24"/> <path d="M22 6v32" stroke-dasharray="2 4" opacity=".45"/></svg><span>Потомство <kbd>Q</kbd></span></button><button id="fusion"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M21 11a11 11 0 1 0 0 22m2-22a11 11 0 1 1 0 22"/><path d="M8 22h12m-5-4 5 4-5 4m21-4H24m5-4-5 4 5 4"/></svg><span>Слияние <kbd>E</kbd></span></button><button id="attract"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="3" fill="currentColor"/><circle cx="22" cy="22" r="10" stroke-dasharray="2 3"/><path d="M22 2v10m-4-4 4 4 4-4m-4 34V32m-4 4 4-4 4 4M2 22h10m-4-4 4 4-4 4m34-4H32m4-4-4 4 4 4"/></svg><span>Притяжение <kbd>1</kbd></span></button><button id="repel"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="3" fill="currentColor"/><circle cx="22" cy="22" r="10" stroke-dasharray="2 3"/><path d="M22 12V2m-4 4 4-4 4 4m-4 26v10m-4-4 4 4 4-4M12 22H2m4-4-4 4 4 4m26-4h10m-4-4 4 4-4 4"/></svg><span>Отталкивание <kbd>2</kbd></span></button><button id="feed" class="regional" hidden title="Усиливает поиск и добычу пищи, но ослабляет движение к свету и расходует энергию"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="7"/><path d="M22 4v9m0 18v9M4 22h9m18 0h9M9 9l6 6m14 14 6 6M9 35l6-6m14-14 6-6"/><circle cx="22" cy="22" r="2" fill="currentColor"/></svg><span>Питание <kbd>3</kbd></span></button><button id="guard" class="regional" hidden title="Защитная реакция организма"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 38 11v12c0 8-7 14-16 17C13 37 6 31 6 23V11Z"/><path d="M22 10 32 15v8c0 5-4 9-10 12-6-3-10-7-10-12v-8Z"/><circle cx="22" cy="22" r="3"/></svg><span>Защита <kbd>4</kbd></span></button><button id="grow" class="regional" hidden title="Ускоряет рост при достаточной биомассе и запасе энергии"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 39V20m0 8-12-9m12 4 12-9m-12 6V7"/><circle cx="22" cy="5" r="3"/><circle cx="8" cy="17" r="4"/><circle cx="36" cy="12" r="4"/><circle cx="22" cy="39" r="3"/></svg><span>Рост <kbd>5</kbd></span></button><button id="pulse" class="regional" hidden title="Электрический импульс: распространяет защитную реакцию по близким связям. Повторная стимуляция зрелого организма формирует нервный центр (6)"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M25 4 11 25h10l-2 15 14-22H22Z"/><circle cx="7" cy="12" r="2"/><circle cx="37" cy="31" r="2"/></svg><span>Импульс <kbd>6</kbd></span></button><button id="clear" title="Удалить все сигналы и метки (X)" aria-label="Удалить все сигналы">×</button></div><div class="hint"><span id="controls">ЛКМ / WASD – движение<br>ПКМ / карта – сигнал</span><br>Колесо – масштаб · F – авто<br><span id="tissueHint"></span></div><canvas class="mini" id="mini" width="300" height="208" aria-label="Миникарта мира. Нажмите, чтобы разместить выбранный сигнал" title="Нажмите на миникарту, чтобы разместить сигнал"></canvas><div class="mode" id="message"></div></div><div class="overlay" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle"><div class="menu"><span class="outcome-kicker" id="outcomeKicker" hidden></span><h1 id="menuTitle">MORPHOTAXIS</h1><p id="outcomeCopy" class="outcome-copy" hidden></p><dl id="outcomeSummary" class="outcome-summary" hidden><div><dt>Время развития</dt><dd id="resultTime">0:00</dd></div><div><dt>Потомство</dt><dd id="resultBirths">0</dd></div><div><dt>Живых организмов</dt><dd id="resultLiving">0</dd></div></dl><div class="menu-actions"><button id="continue" hidden>Продолжить жизнь</button><button id="start">Начать</button></div><small id="menuIntro">Питание и поведение меняют форму организма.<br>Вырастите потомство, расселите две жизнеспособные группы.<br>Касание / ЛКМ / WASD – движение. ПКМ / карта – сигнал.</small></div></div><script>/* MORPHOTAXIS: independent organisms, never a simulation of their internal parts.
+ * Each living body has exactly one position, velocity, collision radius, energy
+ * reserve and fixed-length functional vectors, regardless of evolutionary stage.
+ * Stages coexist; evolution mutates one body in place. No cell/tissue graph. */
+(function(root){
+"use strict";
+// Shared membrane/organ allocation: adaptation to one nutrient has an
+// opportunity cost. No permanent class or purchasable upgrade is assigned.
+const DIET_BUDGET=1.60;
+const SPECIALIZATIONS=Object.freeze([
+ Object.freeze({id:'generalist',name:'Универсал',hint:'Питание и поведение постепенно определяют специализацию.'}),
+ Object.freeze({id:'grazer',name:'Растительноядный',hint:'Растительная пища развивает фототрофные структуры; поиск света становится выгоднее.'}),
+ Object.freeze({id:'phototroph',name:'Фототроф',hint:'Использует свет для получения энергии и роста без поглощения частиц.'}),
+ Object.freeze({id:'scavenger',name:'Падальщик',hint:'Питание мёртвой органикой развивает челюсти, но само по себе не обучает паразитизму.'}),
+ Object.freeze({id:'predator',name:'Хищник',hint:'Живые укусы развивают добычу биомассы из более мелких организмов.'}),
+ Object.freeze({id:'mineral',name:'Минерализатор',hint:'Минералы укрепляют защиту, но увеличивают сопротивление движению.'}),
+ Object.freeze({id:'filter',name:'Фильтратор',hint:'Медленное движение и фактическая фильтрация расширяют радиус питания.'}),
+ Object.freeze({id:'parasite',name:'Паразит',hint:'Контакт с крупным хозяином и отбор его энергии формируют паразитизм.'}),
+ Object.freeze({id:'symbiont',name:'Симбионт',hint:'Обмен энергией с совместимым видом формирует взаимовыгодную связь.'}),
+ Object.freeze({id:'dormant',name:'Энергосберегающий',hint:'Покой при голодании снижает расход энергии.'})
+]);
+function balanceDiet(values,preferred=-1){
+ const total=values[0]+values[1]+values[2];if(total<=DIET_BUDGET)return values;
+ if(preferred<0){const k=DIET_BUDGET/total;for(let i=0;i<3;i++)values[i]*=k}
+ else{const rest=total-values[preferred],k=(DIET_BUDGET-values[preferred])/rest;for(let i=0;i<3;i++)if(i!==preferred)values[i]*=k}
+ return values;
+}
+function specialization(c){
+ if(!c)return {...SPECIALIZATIONS[0],strength:0,secondary:[]};
+ const [green,meat,mineral]=c.traits,[filter,parasite,symbiosis,rest]=c.niche,[sun,prey,host,sieve,exchange,carrion,graze]=c.practice;
+ const scores=[green*(.4+.6*graze)*(1-.35*sun),green*(.40+.60*sun)*(1-.20*graze),meat*(.4+.6*carrion)*(1-.60*prey),meat*(.40+.60*prey)*(1-.20*carrion),mineral,filter*(.45+.55*sieve),parasite*(.45+.55*host),symbiosis*(.45+.55*exchange),rest];
+ if(sun<.12)scores[1]=0;else if(graze<.05)scores[0]=0;if(prey<.08)scores[3]=0;else if(carrion<.05)scores[2]=0;if(host<.05)scores[6]=0;if(sieve<.05)scores[5]=0;if(exchange<.05)scores[7]=0;
+ // Filtration, exchange and dormancy are supporting strategies, not
+ // alternatives to the nutrient allocation that determines anatomy.
+ const primary=[0,1,2,3,4,6],support=[5,7,8];let best=-1,strength=.34;
+ for(const i of primary)if(scores[i]>strength){best=i;strength=scores[i]}
+ const secondary=support.filter(i=>scores[i]>.40).sort((a,b)=>scores[b]-scores[a]).map(i=>SPECIALIZATIONS[i+1]);
+ if(best<0)for(const i of support)if(scores[i]>strength){best=i;strength=scores[i]}
+ const role=SPECIALIZATIONS[best+1];return {...role,strength:best<0?0:strength,secondary:secondary.filter(v=>v.id!==role.id)};
+}
+const STAGES=Object.freeze([
+ Object.freeze({name:"Клетка",minimum:4,evolve:55,capacity:90,reproduce:39}),
+ Object.freeze({name:"Колониальный организм",minimum:55,evolve:150,capacity:230,reproduce:120}),
+ Object.freeze({name:"Тканевый организм",minimum:150,evolve:360,capacity:500,reproduce:310}),
+ Object.freeze({name:"Органное существо",minimum:360,evolve:null,capacity:900,reproduce:740})
+]);
+function createOrganismWorld(seed=42,options={}){
+ let s=seed>>>0,id=0,time=0,nextCensus=0,playerId=null;
+ const rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const W=2600,H=1800,MAX_ORGANISMS=120,organisms=[],food=[],signals=[],history=[],lineages=new Map();
+ const lights=[{x:500,y:420,r:480},{x:2050,y:1250,r:520},{x:1650,y:280,r:300},{x:1300,y:900,r:240}];
+ // A colony is a population of separate living organisms, not the anatomy of one.
+ const collective={active:false,enteredAt:null,supercolony:false,stable:0,establishedAt:null,lastSample:0};
+ // Communication links connect only living, separate organisms. They are
+ // sampled twice a second, not simulated as internal cells or particles.
+ const coordination={lastSample:0,links:[],groups:[],waves:[],impulses:0,transfers:0,shared:0,spent:0};
+ const COLONY_RULES=Object.freeze({reserve:8,minMembers:6,groupRadius:260,separation:600,hold:30});
+ const ownMembers=()=>organisms.filter(c=>c.team===1&&c.m>=4);
+ const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,signal:0,solarGrowth:0,evolutions:0,ownEvolutions:0,autoBirths:0};
+ const ledger={foodMass:0,foodEnergy:0,solarEnergy:0,solarMass:0,metabolism:0,growthEnergy:0,starvation:0,predationWaste:0,predationEnergy:0,overflow:0,detritusMass:0,detritusEnergy:0};
+ const r=c=>4.1*Math.sqrt(Math.max(0,c.m)),capacity=c=>STAGES[c.stage].capacity;
+ function illumination(c){let best=0;for(const l of lights){if(Math.abs(c.x-l.x)>l.r||Math.abs(c.y-l.y)>l.r)continue;best=Math.max(best,1-dist(c,l)/l.r)}return best}
+ function confine(c){const radius=r(c);c.x=clamp(c.x,radius,W-radius);c.y=clamp(c.y,radius,H-radius)}
+ function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
+  if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
+  traits=balanceDiet(traits.slice());
+  const c={id:++id,x,y,team,m,energy,stage,adultStage:team===1?3:Math.min(3,stage+(id%4===0?1:0)),vx:0,vy:0,heading:rand()*Math.PI*2,phase:rand()*Math.PI*2,age:0,cd:0,damage:0,traits:traits.slice(),genome:[...traits,.12,.12,.12,.12],adapt:[0,0,0,0],roles:[0,0,0],tissue:[0,0,0,0],niche:[0,0,0,0],experience:[0,0,0,0],practice:[0,0,0,0,0,0,0],neural:0,networkExperience:0,pulseUntil:0,relay:[0,0,0],alarm:0,intake:[0,0,0],chemical:[0,0,0],resting:0,filterClock:0,host:0,partner:0,founder:id,founders:[id],generation:0,parent:0,evolutionTime:0,growth:0,degree:0};
+  confine(c);organisms.push(c);lineages.set(c.id,{id:c.id,parent:0,founder:c.id,team,generation:0,born:time,dead:null,stage});
+  if(team===1&&playerId===null)playerId=c.id;
+  return c;
+ }
+ const player=()=>organisms.find(c=>c.id===playerId&&c.m>=4)||(collective.active?ownMembers().reduce((a,c)=>!a||c.m>a.m?c:a,null):null);
+ function canEnterCollective(){const members=ownMembers();return !collective.active&&!!player()&&members.length>=2&&members.some(c=>c.stage>=1)}
+ function enterCollective(){if(!canEnterCollective())return false;collective.active=true;collective.enteredAt=time;collective.lastSample=time;coordination.lastSample=time;return true}
+ function canPulse(){return collective.active&&ownMembers().some(c=>c.stage>=2)}
+ function pulse(x,y){
+  if(!canPulse()||!Number.isFinite(x)||!Number.isFinite(y))return false;
+  const candidates=ownMembers().filter(c=>c.stage>=2&&dist(c,{x,y})<=180&&c.pulseUntil<=time&&c.energy>=Math.max(3,c.m*.025)+c.m*.40);
+  candidates.sort((a,b)=>dist(a,{x,y})-dist(b,{x,y})||a.id-b.id);
+  const c=candidates[0];if(!c)return false;
+  const cost=Math.max(3,c.m*.025);c.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost;
+  c.neural=clamp(c.neural+.16,0,1);c.pulseUntil=time+3;coordination.impulses++;
+  coordination.waves.push({id:c.id,x:c.x,y:c.y,born:time,until:time+3,received:[c.id]});
+  if(coordination.waves.length>8)coordination.waves.shift();
+  return true;
+ }
+ function updateCoordination(){
+  if(!collective.active||time-coordination.lastSample<.5)return;
+  const dt=time-coordination.lastSample;coordination.lastSample=time;
+  const members=ownMembers(),adj=new Map(members.map(c=>[c.id,[]]));
+  const links=[];for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++){
+   const a=members[i],b=members[j];
+   if(dist(a,b)>Math.min(260,r(a)+r(b)+100))continue;
+   adj.get(a.id).push(b);adj.get(b.id).push(a);links.push([a.id,b.id]);
+  }
+  // An impulse travels one physical link per sample, cannot jump territory,
+  // and expires. Every receiving organism pays for electrical activity.
+  coordination.waves=coordination.waves.filter(w=>w.until>time);
+  for(const wave of coordination.waves){
+   const seen=new Set(wave.received),next=[];
+   for(const id of wave.received)for(const c of adj.get(id)||[]){
+    if(seen.has(c.id))continue;seen.add(c.id);
+    const cost=Math.max(.15,c.m*.002);
+    if(c.energy<cost+c.m*.20)continue;
+    c.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost;
+    c.pulseUntil=Math.max(c.pulseUntil,time+2);next.push(c.id);
+   }
+   wave.received.push(...next);
+  }
+  const pending=new Set(members),groups=[];
+  while(pending.size){
+   const root=pending.values().next().value,group=[root];pending.delete(root);
+   for(let i=0;i<group.length;i++)for(const c of adj.get(group[i].id))if(pending.delete(c))group.push(c);
+   for(const c of group){
+    const connected=adj.get(c.id).length>0;
+    c.networkExperience=clamp(c.networkExperience+dt*(connected?.035:-.02),0,1);
+    c.neural=Math.max(0,c.neural-dt*.002);
+   }
+   // The centre is acquired through repeated stimulation of a mature body.
+   // Isolated bodies never become a remote-control hub.
+   const hubs=group.filter(c=>c.stage>=2&&c.neural>=.25&&c.energy>=c.m*.45&&adj.get(c.id).length>=2).sort((a,b)=>b.neural-a.neural||a.id-b.id);
+   const hub=hubs[0]||null,distributed=!hub&&group.length>=2&&group.some(c=>c.networkExperience>.20);
+   const mode=hub?'central':distributed?'distributed':'decentralized';
+   const senders=new Map(group.map(c=>[c.id,{chemical:c.chemical.slice(),alarm:c.alarm,ratio:c.energy/c.m}]));
+   // Signals reach an adjacent body through its own neighbors; a central
+   // centre integrates the local observations and relays the result.
+   // This is a physiological response, never a commanded destination.
+   let integrated=[0,0,0],danger=0;
+   if(hub){
+    for(const c of group){const p=senders.get(c.id);for(let i=0;i<3;i++)integrated[i]=Math.max(integrated[i],p.chemical[i]);danger=Math.max(danger,p.alarm)}
+    const cost=dt*(.15+.04*(group.length-1));
+    if(hub.energy>=cost){hub.energy-=cost;ledger.metabolism+=cost;coordination.spent+=cost}
+   }
+   for(const c of group){
+    const neighbors=adj.get(c.id);let values=[0,0,0],alert=0;
+    if(hub){values=integrated;alert=danger}
+    else if(distributed){for(const n of neighbors){const p=senders.get(n.id);for(let i=0;i<3;i++)values[i]=Math.max(values[i],p.chemical[i]);alert=Math.max(alert,p.alarm)}}
+    const strength=hub?.32:distributed?.20*c.networkExperience:0;
+    for(let i=0;i<3;i++)c.relay[i]=clamp(values[i]*strength,0,.32);
+    c.relay[1]=Math.max(c.relay[1],alert*strength);
+    if(c.pulseUntil>time)c.relay[1]=Math.max(c.relay[1],.75);
+   }
+   // Distributed organisms share a small surplus with hungry neighbors.
+   // No energy is created; one central failure cannot disable these links.
+   if(distributed)for(const a of group)for(const b of adj.get(a.id)){
+    if(a.id>=b.id)continue;
+    const donor=a.energy/a.m>b.energy/b.m?a:b,receiver=donor===a?b:a;
+    if(donor.energy<donor.m*1.65||receiver.energy>receiver.m*.95)continue;
+    const amount=Math.max(0,Math.min(dt*.65,donor.energy-donor.m*1.65,receiver.m*.95-receiver.energy));
+    if(amount>0){donor.energy-=amount;receiver.energy+=amount;coordination.shared+=amount;coordination.transfers++}
+   }
+   groups.push({ids:group.map(c=>c.id),mode,hub:hub?.id??null});
+  }
+  coordination.links=links;coordination.groups=groups;
+ }
+ function coordinationStatus(){
+  const counts={decentralized:0,distributed:0,central:0},live=new Set(ownMembers().map(c=>c.id)),covered=new Set();
+  for(const g of coordination.groups){for(const id of g.ids)if(live.has(id)){counts[g.hub!==null&&!live.has(g.hub)?'distributed':g.mode]++;covered.add(id)}}
+  counts.decentralized+=live.size-covered.size;
+  const order=['central','distributed','decentralized'].sort((a,b)=>counts[b]-counts[a]);
+  const mode=counts[order[0]]?order[0]:'decentralized';
+  return {mode,counts,groups:coordination.groups,links:coordination.links,impulses:coordination.impulses,transfers:coordination.transfers,shared:coordination.shared,spent:coordination.spent};
+ }
+ function colonyStatus(){
+  const members=ownMembers(),groups=[],remaining=new Set(members);
+  let mass=0,energy=0,highest=0;const traits=Array(7).fill(0);
+  for(const c of members){mass+=c.m;energy+=c.energy;highest=Math.max(highest,c.stage);for(let i=0;i<7;i++)traits[i]+=(i<3?c.traits[i]:c.niche[i-3])*c.m}
+  // Spatial connectivity is evaluated on actual separate bodies. No internal
+  // tissue simulation and no new particles are spawned for a colony.
+  while(remaining.size){
+   const group=[remaining.values().next().value];remaining.delete(group[0]);
+   for(let i=0;i<group.length;i++)for(const c of remaining){if(dist(group[i],c)<=COLONY_RULES.groupRadius){group.push(c);remaining.delete(c)}}
+   const count=group.length,x=group.reduce((v,c)=>v+c.x,0)/count,y=group.reduce((v,c)=>v+c.y,0)/count,m=group.reduce((v,c)=>v+c.m,0),e=group.reduce((v,c)=>v+c.energy,0);
+   const radius=group.reduce((v,c)=>Math.max(v,Math.hypot(c.x-x,c.y-y)+r(c)),0);
+   groups.push({count,x,y,radius,mass:m,energy:e,viable:count>=2&&e>=m*.85,ids:group.map(c=>c.id)});
+  }
+  const viable=groups.filter(g=>g.viable);let separation=0;
+  for(let i=0;i<viable.length;i++)for(let j=i+1;j<viable.length;j++)separation=Math.max(separation,dist(viable[i],viable[j]));
+  const separated=separation>=COLONY_RULES.separation;
+  return {count:members.length,mass,energy,highest,traits:traits.map(v=>mass?v/mass:0),groups,viableGroups:viable.length,separation,ready:members.length>=COLONY_RULES.minMembers&&separated,stable:collective.stable,supercolony:collective.supercolony};
+ }
+ function updateCollective(){if(!collective.active||time-collective.lastSample<.5)return;const dt=time-collective.lastSample;collective.lastSample=time;const status=colonyStatus();collective.stable=status.ready?Math.min(COLONY_RULES.hold,collective.stable+dt):0;collective.supercolony=collective.stable>=COLONY_RULES.hold;if(collective.supercolony&&collective.establishedAt===null)collective.establishedAt=time}
+
+ function pellet(x=rand()*W,y=rand()*H,type=Math.floor(rand()*3),mass=1.5+rand()*2){food.push({x,y,type,mass,phase:rand()*6.28})}
+ function renew(){
+  const type=Math.floor(rand()*3);
+  if(type===0&&rand()<.72){const l=lights[Math.floor(rand()*lights.length)],a=rand()*Math.PI*2,d=Math.sqrt(rand())*l.r;pellet(clamp(l.x+Math.cos(a)*d,0,W),clamp(l.y+Math.sin(a)*d,0,H),0)}
+  else if(type===2&&rand()<.65){const x=rand()<.5?W*.18:W*.83;pellet(clamp(x+(rand()-.5)*W*.25,0,W),rand()*H,2)}
+  else pellet(rand()*W,rand()*H,type);
+ }
+ function limitEnergy(c){const excess=Math.max(0,c.energy-c.m*2.7);c.energy-=excess;ledger.overflow+=excess}
+ function consume(c,p,amount=p.mass){
+  amount=Math.min(p.mass,amount);if(amount<=0)return;
+  p.mass-=amount;c.intake[p.type]+=amount;const gain=Math.min(amount*.82,Math.max(0,capacity(c)-c.m)),energy=amount*[4.6,6.8,1.3][p.type]+(amount*.82-gain)*1.5;
+  c.m+=gain;c.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
+  const scale=Math.max(1,Math.sqrt(c.m/22));
+  for(let i=0;i<3;i++)c.traits[i]=clamp(c.traits[i]+(i===p.type?.034:-.009)*amount/(2*scale),0,1);
+  // Carrion trains feeding anatomy, not host exploitation.
+  balanceDiet(c.traits,p.type);
+  if(p.type<2){const channel=p.type===1?5:6;c.practice[channel]=clamp(c.practice[channel]+amount*.05/scale,0,1)}
+  if(c.team===1)stats.eaten[p.type]+=amount;
+  limitEnergy(c);
+ }
+ // An evolutionary boundary is a change to an individual, not a population event.
+ // A fixed functional vector survives; no children, member IDs or internal bodies.
+ function evolve(c,dt){
+  if(!organisms.includes(c)||!Number.isFinite(dt)||dt<=0)return false;
+  const threshold=STAGES[c.stage].evolve;
+  // Ordinary species have a stable mature body plan; not every creature must become an organ-stage giant.
+  if(threshold===null||c.stage>=c.adultStage)return false;
+  if(c.m<threshold||c.energy<c.m*1.1){c.evolutionTime=0;return false}
+  c.evolutionTime+=dt;if(c.evolutionTime<3)return false;
+  c.stage++;c.evolutionTime=0;const record=lineages.get(c.id);record.stage=c.stage;
+  stats.evolutions++;if(c.id===playerId)stats.ownEvolutions++;
+  return true;
+ }
+ function canSplit(c){
+  if(!c||!organisms.includes(c)||c.m<STAGES[c.stage].reproduce||c.energy<Math.max(24,c.m*1.1)||c.cd>0||organisms.length>=MAX_ORGANISMS)return false;
+  // Leave a small reproductive opportunity for the player's lineage. This
+  // is a safety allocation within the existing world budget, not extra bodies.
+  if(c.team!==1&&organisms.length>=MAX_ORGANISMS-COLONY_RULES.reserve&&organisms.length>=MAX_ORGANISMS-Math.max(0,COLONY_RULES.reserve-ownMembers().length))return false;
+  return true;
+ }
+ function split(c,angle=c.heading+Math.PI/2){
+  if(!canSplit(c))return null;
+  const m=c.m/2,energy=c.energy/2,d=4.1*Math.sqrt(m)*1.05;
+  const n=spawn(c.x+Math.cos(angle)*d,c.y+Math.sin(angle)*d,c.team,m,c.traits,energy,c.stage);
+  if(!n)return null;
+  c.m=m;c.energy=energy;c.x-=Math.cos(angle)*d;c.y-=Math.sin(angle)*d;confine(c);
+  n.adultStage=c.adultStage;c.cd=n.cd=10;c.evolutionTime=n.evolutionTime=0;c.growth=0;n.parent=c.id;n.founder=c.founder;n.founders=c.founders.slice();n.generation=c.generation+1;
+  for(const key of ['adapt','roles','tissue','niche','experience'])n[key]=c[key].slice();
+  n.practice=c.practice.map(v=>v*.65);n.neural=c.neural*.45;n.networkExperience=c.networkExperience*.65;
+  const expressed=[...c.traits,...c.niche];n.genome=c.genome.map((v,i)=>clamp(v*.6+expressed[i]*.4+(rand()-.5)*.045,0,1));
+  n.traits=balanceDiet(n.traits.map((v,i)=>v*.8+n.genome[i]*.2));n.niche=n.niche.map((v,i)=>v*.8+n.genome[i+3]*.2);
+  Object.assign(lineages.get(n.id),{parent:c.id,founder:c.founder,generation:n.generation});
+  if(c.team===1)stats.divisions++;return n;
+ }
+ function canFuse(a,b){return !!a&&!!b&&a!==b&&organisms.includes(a)&&organisms.includes(b)&&a.m>=4&&b.m>=4&&a.team===b.team&&a.stage===b.stage&&a.cd<=0&&b.cd<=0&&a.m+b.m<=capacity(a)&&dist(a,b)<=r(a)+r(b)+7}
+ function fuse(a,b){
+  if(!canFuse(a,b))return false;
+  if(b.id===playerId)[a,b]=[b,a]; // controlled identity always survives
+  const m=a.m+b.m,wa=a.m/m,wb=b.m/m;
+  for(const key of ['x','y','vx','vy'])a[key]=a[key]*wa+b[key]*wb;
+  for(const key of ['traits','adapt','roles','niche','experience','genome','tissue','chemical','practice'])a[key]=a[key].map((v,i)=>v*wa+b[key][i]*wb);
+  a.neural=a.neural*wa+b.neural*wb;a.networkExperience=a.networkExperience*wa+b.networkExperience*wb;
+  a.intake=a.intake.map((v,i)=>v+b.intake[i]);a.m=m;a.energy+=b.energy;a.adultStage=Math.max(a.adultStage,b.adultStage);a.cd=5;a.evolutionTime=0;confine(a);
+  a.founders=[...new Set([...a.founders,...b.founders])];a.generation=Math.max(a.generation,b.generation);
+  Object.assign(lineages.get(a.id),{founders:a.founders.slice(),generation:a.generation});
+  Object.assign(lineages.get(b.id),{dead:time,mergedInto:a.id});organisms.splice(organisms.indexOf(b),1);b.m=b.energy=0;
+  for(const c of organisms){if(c.host===b.id)c.host=0;if(c.partner===b.id)c.partner=0}
+  if(a.team===1)stats.fusions++;return true;
+ }
+ function mark(x,y,type=0){
+  if(!Number.isInteger(type)||type<0||type>4||!Number.isFinite(x)||!Number.isFinite(y)||(type>=2&&!(collective.active?ownMembers().some(c=>c.stage>=1):player()?.stage>=1)))return false;
+  x=clamp(x,0,W);y=clamp(y,0,H);const persistent=collective.active;
+  if(persistent){const existing=signals.find(q=>q.persistent&&q.type===type&&Math.hypot(q.x-x,q.y-y)<25);if(existing){existing.x=x;existing.y=y;existing.life=18;signals.splice(signals.indexOf(existing),1);signals.push(existing);stats.signal++;return true}}
+  if(signals.length>=8)signals.shift();signals.push({x,y,type,life:18,radius:type<2?650:260,persistent});stats.signal++;return true;
+ }
+ function spatial(items,size=180){
+  // World-local, dense bucket storage. Keep query order and optional scratch arrays.
+  const nx=Math.ceil(W/size)+4,ny=Math.ceil(H/size)+4,grid=new Array(nx*ny),overflow=[];
+  for(const item of items){const x=Math.floor(item.x/size)+2,y=Math.floor(item.y/size)+2;if(x<0||y<0||x>=nx||y>=ny){overflow.push(item);continue}const i=x*ny+y;(grid[i]||(grid[i]=[])).push(item)}
+  return (p,radius,out=[])=>{out.length=0;
+   const x0=Math.max(0,Math.floor((p.x-radius)/size)+2),x1=Math.min(nx-1,Math.floor((p.x+radius)/size)+2),y0=Math.max(0,Math.floor((p.y-radius)/size)+2),y1=Math.min(ny-1,Math.floor((p.y+radius)/size)+2);
+   for(let x=x0;x<=x1;x++){const base=x*ny;for(let y=y0;y<=y1;y++){const bucket=grid[base+y];if(bucket)for(let i=0;i<bucket.length;i++)out.push(bucket[i])}}
+   for(const item of overflow)if(Math.abs(item.x-p.x)<=radius+size&&Math.abs(item.y-p.y)<=radius+size)out.push(item);return out;
+  }
+ }
+ function ecologyTraits(c,dt,light,speed,k=1-Math.exp(-dt/18)){
+  const slow=1-clamp(speed/(55/Math.pow(c.m/22,.22)),0,1), hungry=1-clamp(c.energy/(c.m*1.6),0,1);
+  const organic=c.traits[0]+c.traits[1];
+  for(let i=0;i<4;i++){const v=c.niche[i],target=clamp(c.experience[i]*.88+c.genome[i+3]*.12,0,1);c.niche[i]=clamp(v+(target-v)*k,0,1)}
+  c.experience[0]=clamp(c.experience[0]+dt*(slow*.055*(.45+organic*.35)-.009),0,1);
+  c.experience[1]=clamp(c.experience[1]-dt*.008,0,1);
+  c.experience[2]=clamp(c.experience[2]-dt*.012,0,1);
+  c.experience[3]=clamp(c.experience[3]+dt*(slow*hungry*.11-.008),0,1);
+  c.resting=slow*hungry*c.niche[3];
+  if(light>.4&&c.traits[0]>.24){c.traits[0]=clamp(c.traits[0]+dt*.006*light*(1-c.traits[0]),0,1);balanceDiet(c.traits,0)}
+  for(let i=0;i<c.practice.length;i++)c.practice[i]=Math.max(0,c.practice[i]-dt*.004);
+  if(c.team===1){stats.resting+=dt*c.resting;stats.solar+=dt*light*c.traits[0]*(5.5+3*c.roles[0])}
+ }
+ function relations(dt,contacts) {
+  const byId=new Map(organisms.filter(c=>c.m>=4).map(c=>[c.id,c]));
+  for(const c of byId.values()){c.partner=0;c.host=0}
+  for(const [a,b] of contacts){
+   if(a.team===b.team||a.m<4||b.m<4)continue;
+   const d=dist(a,b),contact=r(a)+r(b);
+   if(d>contact+16)continue;
+   const small=a.m<b.m?a:b,big=small===a?b:a;
+   if(big.m>small.m*1.45&&small.traits[1]>.22&&small.energy<small.m*2.35){
+    small.experience[1]=clamp(small.experience[1]+dt*.14,0,1);
+    if(small.niche[1]>.14&&big.energy>0){
+     const amount=Math.min(big.energy,Math.max(0,small.m*2.7-small.energy),dt*(.45+small.niche[1]*3)*(1-big.traits[2]*.65));
+     big.energy-=amount;small.energy+=amount;small.host=big.id;
+     small.practice[2]=clamp(small.practice[2]+amount*.08/Math.max(1,Math.sqrt(small.m/22)),0,1);
+     if(small.team===1)stats.stolen+=amount;
+    }
+   }else if(d<contact+8&&a.traits[1]<.35&&b.traits[1]<.35&&Math.abs(a.traits[0]-b.traits[0])+Math.abs(a.traits[2]-b.traits[2])>.25){
+    for(const c of [a,b])c.experience[2]=clamp(c.experience[2]+dt*.11,0,1);
+    if(a.niche[2]+b.niche[2]>.18){
+     const donor=a.energy/a.m>b.energy/b.m?a:b,receiver=donor===a?b:a;
+     const amount=Math.min(donor.energy,Math.max(0,receiver.m*2.7-receiver.energy),Math.max(0,donor.energy/donor.m-receiver.energy/receiver.m)*dt*1.6);
+     donor.energy-=amount;receiver.energy+=amount;a.partner=b.id;b.partner=a.id;
+     for(const c of [a,b])c.practice[4]=clamp(c.practice[4]+amount*.12/Math.max(1,Math.sqrt(c.m/22)),0,1);
+     if(a.team===1||b.team===1)stats.exchanged+=amount;
+    }
+   }
+  }
+  for(const c of byId.values()){if(!c.host)continue;const host=byId.get(c.host);if(!host||dist(c,host)>r(c)+r(host)+35)c.host=0}
+ }
+ function physiology(c,dt,light,speed,threat,k=1-Math.exp(-dt/22),f=1-Math.exp(-dt/9)){
+  const a=c.adapt,t=c.tissue,q=c.roles;
+  const target=[light,clamp(speed/100,0,1),threat,c.stage/3];
+  for(let i=0;i<4;i++)a[i]+=(target[i]-a[i])*k;
+  const roles=[c.traits[0]*(.4+.6*a[0]),c.traits[1]*(.5+.5*a[1]),c.traits[2]*(.45+.35*a[2]+.2*a[3])];
+  for(let i=0;i<3;i++)q[i]+=(roles[i]-q[i])*k;
+  const funcs=[light*c.traits[0],clamp(.15*c.stage+.4*c.niche[2]+.2*c.energy/(c.m*2.7),0,1),clamp(threat*.65+c.traits[2]*.2+c.chemical[1]*.55,0,1),clamp(c.energy/(c.m*2.7)+c.chemical[2]*.3,0,1)];
+  for(let i=0;i<4;i++)t[i]+=(funcs[i]-t[i])*f;
+ }
+ function census(){
+  const populations=new Map();
+  for(const c of organisms){if(c.m<4)continue;let p=populations.get(c.team);if(!p){p={team:c.team,count:0,mass:0,mean:Array(7).fill(0),stages:[0,0,0,0]};populations.set(c.team,p)}p.count++;p.mass+=c.m;p.stages[c.stage]++;[...c.traits,...c.niche].forEach((v,i)=>p.mean[i]+=v*c.m)}
+  return [...populations.values()].map(p=>({...p,mean:p.mean.map(v=>v/p.mass)})).sort((a,b)=>a.team-b.team);
+ }
+ function totals(){return {mass:organisms.reduce((v,c)=>v+c.m,0),energy:organisms.reduce((v,c)=>v+c.energy,0),bodies:organisms.length,stages:organisms.reduce((a,c)=>(a[c.stage]++,a),[0,0,0,0])}}
+ function step(dt,input={}){
+  if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
+  for(let i=signals.length-1;i>=0;i--){if(signals[i].persistent)continue;signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
+  const core=collective.active?null:player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
+  for(const c of organisms){
+   if(c.m<4)continue;c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
+   let ax=0,ay=0,threat=c.damage;const steer=(x,y,k)=>{const dx=x-c.x,dy=y-c.y,d=Math.hypot(dx,dy);if(d>2){ax+=dx/d*k;ay+=dy/d*k}};
+   const local=[0,0,0];let sx=0,sy=0;
+   if(c.team===1)for(const q of signals){const d=dist(c,q);if(d>=q.radius)continue;const w=q.life/18*(1-d/q.radius);if(q.type>=2){if(c.stage>=1)local[q.type-2]+=w}else if(d>2){const k=(q.type===0?2.3:-2.7)*w;sx+=(q.x-c.x)/d*k;sy+=(q.y-c.y)/d*k}}
+   if(collective.active&&c.team===1){for(let i=0;i<3;i++)local[i]=Math.max(local[i],c.relay[i]);if(c.pulseUntil>time)local[1]=Math.max(local[1],.75)}
+   for(let i=0;i<3;i++)c.chemical[i]+=(clamp(local[i],0,1)-c.chemical[i])*chemicalK;
+   const light=illumination(c);
+   if(c===core&&input.target)steer(input.target.x,input.target.y,1.8);
+   else if(c!==core||!input.manualIdle){
+    let best=null,score=0;const reach=340+r(c)*.5;
+    for(const f of nutrients(c,reach,foodScratch)){if(f.mass<=0||Math.abs(f.x-c.x)>reach||Math.abs(f.y-c.y)>reach)continue;const d=dist(c,f);if(d>reach)continue;const v=(1+2*c.traits[f.type])/(d+25);if(v>score){best=f;score=v}}
+    if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-.65*c.chemical[1])*(1-.75*light*c.traits[0]));
+    else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
+    for(const o of near(c,300,scratch)){
+     if(o===c||o.m<4||o.team===c.team)continue;const d=dist(c,o),range=170+r(c)+r(o);if(d>range)continue;
+     if(o.m>c.m*1.15&&o.traits[1]>.22)threat=Math.max(threat,1-d/range);
+     if(o.m>c.m*1.45&&c.niche[1]>.15&&c.traits[1]>.22)steer(o.x,o.y,1.3*c.niche[1]);
+     else if(o.m>c.m*1.35&&o.traits[1]>.22)steer(o.x,o.y,-1.7*(1+c.chemical[1]*.65));
+     else if(c.traits[1]>.34&&c.m>o.m*1.25&&c.energy<c.m*1.95)steer(o.x,o.y,1.5*c.traits[1]*(1-c.energy/(c.m*2.7)));
+    }
+    if(c.traits[0]>.28){const l=lights.reduce((a,b)=>dist(c,a)/a.r<dist(c,b)/b.r?a:b);steer(l.x,l.y,c.traits[0]*(.8+1.6*light)*(1-.6*c.chemical[0]))}
+   }
+   if(c!==core||!input.target){ax+=sx;ay+=sy}
+   c.alarm=threat;
+   const speed=100*(1-.55*c.resting-.22*c.niche[0])*(1-.45*c.chemical[1])*(1-.38*c.traits[2])*(1+.35*c.adapt[1]-.22*c.roles[0]-.18*c.tissue[0]-.12*c.tissue[1])/Math.pow(c.m/22,.22);
+   const norm=Math.max(1,Math.hypot(ax,ay));c.vx+=(ax/norm*speed-c.vx)*smooth;c.vy+=(ay/norm*speed-c.vy)*smooth;
+   const movement=Math.hypot(c.vx,c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
+   c.x+=c.vx*dt;c.y+=c.vy*dt;confine(c);
+   const illuminationNow=illumination(c);physiology(c,dt,illuminationNow,movement,threat,physK,tissueK);ecologyTraits(c,dt,illuminationNow,movement,ecoK);
+   // All costs and production are continuous functions of body mass, not
+   // sums over retained cells. Larger organisms have proportionate reserves.
+   const scale=Math.sqrt(c.m/22),production=dt*scale*illuminationNow*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0]);c.energy+=production;ledger.solarEnergy+=production;c.practice[0]=clamp(c.practice[0]+production*.016/Math.max(1,scale),0,1);
+   const cost=dt*scale*((.43+c.m*.004)*(1-.75*c.resting)+movement*.011*(1-.2*c.adapt[1])+c.roles[2]*.12+c.niche[0]*.15+.28*c.chemical[0]+.48*c.chemical[1]+.12*c.chemical[2]);
+   const paid=Math.min(c.energy,cost);c.energy-=paid;ledger.metabolism+=paid;if(paid<cost){const loss=Math.min(c.m,(cost-paid)*.5);c.m-=loss;ledger.starvation+=loss}
+   if(c.m<4)continue;
+   if(illuminationNow>.25&&c.traits[0]>.35){const gain=Math.min(Math.max(0,capacity(c)-c.m),Math.max(0,c.energy-c.m*1.65)/8,dt*scale*illuminationNow*c.traits[0]*(1.6+c.tissue[0]*1.5)*(1+.4*c.chemical[2]));c.energy-=gain*8;c.m+=gain;ledger.solarMass+=gain;ledger.growthEnergy+=gain*8;if(c.team===1)stats.solarGrowth+=gain}
+   for(const f of nutrients(c,r(c)+4,foodScratch)){if(f.mass<=0)continue;const reach=r(c)+3;if(Math.abs(f.x-c.x)>=reach||Math.abs(f.y-c.y)>=reach)continue;if(dist(c,f)<reach)consume(c,f)}
+   if(c.niche[0]>.085&&movement<55/Math.pow(c.m/22,.22)){c.filterClock+=dt*(.4+c.niche[0]*2)*(1+c.chemical[0]*.85);if(c.filterClock>=1){c.filterClock-=1;let nearest=null,best=r(c)+20+c.niche[0]*95;for(const f of nutrients(c,best,foodScratch)){if(f.mass<=0||f.type===2||Math.abs(f.x-c.x)>=best||Math.abs(f.y-c.y)>=best)continue;const d=dist(c,f);if(d<best){best=d;nearest=f}}if(nearest){const amount=Math.min(nearest.mass,(.6+c.niche[0]*1.3)*scale);consume(c,nearest,amount);c.practice[3]=clamp(c.practice[3]+amount*.09/Math.max(1,scale),0,1);c.experience[0]=clamp(c.experience[0]+amount*.045/scale,0,1);if(c.team===1)stats.filtered+=amount}}}
+   limitEnergy(c);evolve(c,dt);
+  }
+  // One broad-phase circle per living organism, including mixed stages.
+  const contactNear=spatial(organisms),contacts=[],maxRadius=organisms.reduce((v,c)=>Math.max(v,r(c)),0);
+  for(const a of organisms)if(a.m>=4)for(const b of contactNear(a,r(a)+maxRadius+16,scratch))if(a.id<b.id&&b.m>=4&&dist(a,b)<=r(a)+r(b)+16)contacts.push([a,b]);
+  relations(dt,contacts);
+  for(const [a,b] of contacts){
+   if(a.m<4||b.m<4)continue;
+   const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),over=r(a)+r(b)-d;if(over<=0)continue;
+   const big=a.m>b.m?a:b,small=big===a?b:a;
+   if(big.team!==small.team&&big.m>small.m*1.3&&big.traits[1]>.27&&big.energy<big.m*2.35){
+    const bite=Math.min(small.m,dt*Math.sqrt(big.m/22)*(1.6+big.traits[1]*6+big.roles[1]*3)*(1-small.traits[2]*.42-small.roles[2]*.22-small.tissue[2]*.22)*(1-.45*small.chemical[1]));
+    const amount=bite*(small.host===big.id?.55:1)*(.35+.65*(1-big.energy/(big.m*2.7))),stored=small.energy*amount/small.m,gain=Math.min(amount*.65,Math.max(0,capacity(big)-big.m));
+    small.m-=amount;small.energy-=stored;small.damage=1;big.m+=gain;big.energy+=stored+amount*3;ledger.predationWaste+=amount-gain;ledger.predationEnergy+=amount*3;big.practice[1]=clamp(big.practice[1]+amount*.06/Math.max(1,Math.sqrt(big.m/22)),0,1);big.traits[1]=clamp(big.traits[1]+bite*.009,0,1);balanceDiet(big.traits,1);limitEnergy(big);
+    if(small.m<4&&big.team===1)stats.kills++;
+   }
+   const nx=d>1e-8?dx/d:Math.cos(a.id*2.39996+b.id),ny=d>1e-8?dy/d:Math.sin(a.id*2.39996+b.id),total=a.m+b.m;
+   if(total>0){const force=over*.9;a.x-=nx*force*b.m/total;a.y-=ny*force*b.m/total;b.x+=nx*force*a.m/total;b.y+=ny*force*a.m/total}
+  }
+  for(const c of organisms.slice()){
+   if(c.m<4){if(c.m>0)pellet(c.x,c.y,1,c.m);ledger.detritusMass+=c.m;ledger.detritusEnergy+=c.energy;c.m=c.energy=0;lineages.get(c.id).dead=time;organisms.splice(organisms.indexOf(c),1);continue}
+   confine(c);
+   if((collective.active||c.id!==playerId)&&canSplit(c)){
+    const localDensity=contactNear(c,180,scratch).filter(o=>o!==c&&o.m>=4&&dist(c,o)<180).length;
+    if(localDensity<6){c.growth+=dt*(.09+.13*c.tissue[3]+.3*c.chemical[2]);if(c.growth>=1){if(split(c)&&c.team===1)stats.autoBirths++}}
+    else c.growth=Math.max(0,c.growth-dt*.1);
+   }else c.growth=Math.max(0,c.growth-dt*.1);
+  }
+  for(let i=food.length-1;i>=0;i--)if(food[i].mass<=0)food.splice(i,1);
+  if(options.renew!==false){const rate=Math.min(65,Math.max(0,(Math.min(900,600+organisms.length*2)-food.length)*.17));for(let n=rate*dt;n>0;n--)if(rand()<Math.min(1,n))renew()}
+  updateCollective();updateCoordination();
+  if(time>=nextCensus){history.push({time,populations:census()});if(history.length>300)history.shift();nextCensus=time+5}
+ }
+ if(!options.empty){
+  spawn(W/2,H/2,1,22,[.12,.12,.12],46);
+  // Different evolutionary levels inhabit the same arena from the first second.
+  for(let i=0;i<60;i++){
+   const stage=i<42?0:i<54?1:i<58?2:3;let x,y;do{x=rand()*W;y=rand()*H}while(Math.hypot(x-W/2,y-H/2)<(stage>=2?600:210));
+   const m=stage===0?12+rand()*30:STAGES[stage].minimum*(1+rand()*.32);
+   spawn(x,y,2+i%8,m,[rand()*.5,rand()*.45,rand()*.4],m*1.6,stage);
+  }
+  for(let i=0;i<650;i++)pellet();
+  for(let i=0;i<48;i++)pellet(W/2+(rand()-.5)*330,H/2+(rand()-.5)*330,i%3);
+ }
+ // cells is a read-only compatibility alias for the existing cell-effect renderer.
+ // It is the same array of independent bodies, not an internal simulation.
+ return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
+}
+const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
+})(typeof window==="undefined"?globalThis:window);
+</script><script>/* Vector-only renderer. Shapes and hues follow the live physiological state. */
+function visualPalette(c){
+ const [p,h,m]=c.traits, total=p+h+m+.2, a=(p+.07)/total,b=(h+.06)/total,d=(m+.07)/total;
+ const hue=Math.atan2(a*Math.sin(2.15)+b*Math.sin(.28)+d*Math.sin(3.95),a*Math.cos(2.15)+b*Math.cos(.28)+d*Math.cos(3.95))*180/Math.PI;
+ return (hue+360)%360;
+}
+const morphCache=new Map(),bodyCache=new Map();let morphWorld=null,morphTime=-1,visualDensity=0,bodyPixels=0;
+const BODY_PIXEL_BUDGET=12000000;
+const unit48=Array.from({length:48},(_,j)=>{const a=j*Math.PI/24;return [a,Math.cos(a),Math.sin(a)]});
+const unit24=unit48.filter((_,i)=>i%2===0),unit32=Array.from({length:32},(_,j)=>{const a=j*Math.PI/16;return [a,Math.cos(a),Math.sin(a)]});
+function beginVisualFrame(t,count){
+ if(morphWorld!==world){morphWorld=world;morphCache.clear();bodyCache.clear();bodyPixels=0;morphTime=-1}
+ visualDensity=count;
+ if(t!==morphTime){for(const [id,q] of morphCache)if(t-q.time>2)morphCache.delete(id);for(const [id,q] of bodyCache)if(t-q.seen>1){bodyPixels-=q.size*q.size;bodyCache.delete(id)}morphTime=t}
+}
+function smoothMorph(c,t){
+ let q=morphCache.get(c.id);
+ if(!q||t<q.time){q={time:t,v:c.traits.slice(),n:c.niche.slice(),heading:c.heading};morphCache.set(c.id,q);return q}
+ const dt=Math.max(0,t-q.time),k=1-Math.exp(-dt*5),turn=Math.atan2(Math.sin(c.heading-q.heading),Math.cos(c.heading-q.heading));
+ for(let i=0;i<3;i++)q.v[i]+=(c.traits[i]-q.v[i])*k;
+ for(let i=0;i<4;i++)q.n[i]+=(c.niche[i]-q.n[i])*k;
+ q.heading+=turn*(1-Math.exp(-dt*12));q.time=t;return q;
+}
+function visualDetail(scale,own,density){
+ const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ const pressure=smooth((density-18)/64),threshold=own?12:18+pressure*24;
+ return smooth((scale-threshold)/(own?16:32));
+}
+function visualCell(c,t){
+ const r=world.r(c),morph=smoothMorph(c,t),v=morph.v,n=morph.n,heading=morph.heading,ownCell=c.team===1,scale=r*zoom;
+ const detail=visualDetail(scale,ownCell,visualDensity),hue=tissueView&&ownCell?[96,190,20,47][c.tissue.indexOf(Math.max(...c.tissue))]:visualPalette({traits:v}),sat=34+Math.max(...v)*24,light=ownCell?72:62;
+ const color=(l,a=1,s=sat)=>`hsla(${hue},${s}%,${l}%,${a})`;
+ const co=Math.cos(heading),si=Math.sin(heading),phase=c.phase,osc=t*1.6-phase,outline=Math.min(1,scale/13),unit=scale<18?unit24:unit32;
+ const shape=(a,f)=>1+outline*(.035*Math.sin(3*a+phase)+.028*Math.sin(5*a-osc)+.32*v[0]*(2*f*f-1)+.31*v[1]*Math.max(0,f)**4-.16*v[1]*Math.max(0,-f)**2+.115*v[2]*Math.cos(6*a+phase)+.12*n[0]*Math.cos(8*a+phase));
+ let points;
+ const contour=()=>points||(points=unit.map(([a,x,y])=>{const s=r*shape(a,x*co+y*si);return [x*s,y*s]}));
+ const globalContext=ctx;
+ const membrane=(f=1,ctx=globalContext)=>{const points=contour();ctx.beginPath();const last=points[points.length-1],first=points[0];ctx.moveTo((last[0]+first[0])*f/2,(last[1]+first[1])*f/2);for(let j=0;j<points.length;j++){const [x,y]=points[j],next=points[(j+1)%points.length];ctx.quadraticCurveTo(x*f,y*f,(x+next[0])*f/2,(y+next[1])*f/2)}ctx.closePath()};
+ ctx.save();ctx.translate(c.x,c.y);
+ // The same membrane, radial lighting and nucleus at every readable zoom.
+ if(scale<6){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=color(28);ctx.fill();ctx.strokeStyle=color(light,.85);ctx.lineWidth=.85/zoom;ctx.stroke();ctx.restore();return}
+ const tail=(1-Math.min(1,c.degree*.5))*Math.max(0,Math.min(1,(.68-v[0])*5))*detail;
+ if(tail>.015){ctx.strokeStyle=color(light,.56*tail);ctx.lineWidth=Math.max(.65,r*.055);ctx.lineCap='round';ctx.beginPath();for(let j=0;j<=12;j++){const u=j/12,len=r*(.83+u*(.65+c.adapt[1]*1.1)*tail),off=Math.sin(j*.68-t*7+phase)*r*.19*u*tail,x=-co*len+si*off,y=-si*len-co*off;j?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke()}
+ const filter=Math.max(0,Math.min(1,(n[0]-.085)*3))*detail;
+ if(filter>.015){ctx.strokeStyle=color(74,.55*filter);ctx.lineWidth=Math.max(.55,r*.025);ctx.beginPath();for(let j=0;j<12;j++){const a=j*Math.PI/6+phase,rr=r*shape(a,Math.cos(a-heading))*.97,len=r*(1+filter*(.17+n[0]*.63));ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);ctx.quadraticCurveTo(Math.cos(a+.13)*len,Math.sin(a+.13)*len,Math.cos(a+.3)*len,Math.sin(a+.3)*len)}ctx.stroke()}
+ const drawBody=bc=>{
+ membrane(1,bc);const g=bc.createRadialGradient(-r*.34,-r*.38,r*.04,0,0,r*1.12);g.addColorStop(0,color(39));g.addColorStop(.65,color(25));g.addColorStop(1,color(15));bc.fillStyle=g;bc.fill();bc.strokeStyle=color(light,.95);bc.lineWidth=Math.max(.85/zoom,r*.047);bc.stroke();
+ if(detail>.02){membrane(.86,bc);bc.strokeStyle=color(74,.25*detail);bc.lineWidth=Math.max(.5,r*.021);bc.stroke()}
+ // Organelle shapes stay inside the membrane without a per-cell clipping pass.
+ const amount=Math.min(11,v[0]*(5+detail)+c.roles[0]*(2+3*detail)),organs=[];bc.fillStyle='rgba(112,177,128,.68)';bc.beginPath();
+ for(let i=0;i<Math.ceil(amount);i++){const a=i*2.39996+phase,rr=r*(.33+.13*Math.sin(i*1.8)**2),x=Math.cos(a)*rr,y=Math.sin(a)*rr,angle=a+.8,size=Math.min(1,amount-i),rx=r*(.11+v[0]*.08)*size,ry=r*.055*size,cx=Math.cos(angle),sy=Math.sin(angle);bc.moveTo(x+cx*rx,y+sy*rx);bc.ellipse(x,y,rx,ry,angle,0,Math.PI*2);organs.push([x,y,cx,sy,rx])}bc.fill();
+ if(detail>.04){bc.strokeStyle=`rgba(179,224,153,${.62*detail})`;bc.lineWidth=r*.023;bc.stroke();bc.beginPath();for(const [x,y,cx,sy,rx] of organs){bc.moveTo(x-cx*rx*.45,y-sy*rx*.45);bc.lineTo(x+cx*rx*.45,y+sy*rx*.45)}bc.stroke()}
+ const nrx=r*(.22+v[1]*.07),nry=r*(.18+v[2]*.08);bc.beginPath();bc.ellipse(-r*.10,r*.03,nrx,nry,phase,0,Math.PI*2);bc.fillStyle=color(48,.92);bc.fill();bc.strokeStyle=color(78,.42+.23*detail);bc.lineWidth=Math.max(.5,r*.027);bc.stroke();bc.beginPath();bc.ellipse(-r*.15,-r*.035,nrx*.42,nry*.38,phase,0,Math.PI*2);bc.fillStyle=color(75,.60);bc.fill();
+ const armor=Math.max(0,Math.min(1,(v[2]-.18)*4))*detail;
+ if(armor>.015){bc.strokeStyle=`rgba(157,205,234,${.76*armor})`;bc.lineWidth=r*.055;bc.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+phase;for(let j=-1;j<=1;j++){const aa=a+j*.16,rr=r*shape(aa,Math.cos(aa-heading))*(j===0?1+.08*armor:1.015);j===-1?bc.moveTo(Math.cos(aa)*rr,Math.sin(aa)*rr):bc.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}}bc.stroke()}
+ };
+ // Reuse the full vector body at readable overview sizes; do not replace its anatomy.
+ if(ownCell||scale<6||visualDensity<15)drawBody(ctx);
+ else {
+  const distant=scale<18,px=Math.ceil(zoom*view.dpr*8)/8,extent=r*1.52,size=Math.ceil(extent*2*px/16)*16;
+  const period=distant?.32:.10;
+
+  let cache=bodyCache.get(c.id);
+  const distance=cache?Math.abs(Math.atan2(Math.sin(heading-cache.heading),Math.cos(heading-cache.heading))):Infinity;
+  const drift=cache?Math.max(...v.map((x,i)=>Math.abs(x-cache.v[i])),Math.abs(n[0]-cache.n0)):Infinity;
+  if(size>1024||bodyPixels-(cache?cache.size*cache.size:0)+size*size>BODY_PIXEL_BUDGET){drawBody(ctx)}else{
+  if(!cache||cache.size!==size||Math.abs(cache.px-px)>.015||Math.abs(cache.r-r)>(distant?.35/zoom:.15)||Math.abs(cache.detail-detail)>.05||distance>(distant?.32:.15)||drift>(distant?.045:.018)||t>cache.due||t<cache.time){
+   const fresh=!cache;
+   if(fresh){const canvas=document.createElement("canvas");cache={canvas,bc:canvas.getContext("2d")};bodyCache.set(c.id,cache)}
+   const canvas=cache.canvas;if(cache.size!==size){bodyPixels+=size*size-(cache.size||0)**2;canvas.width=canvas.height=size}
+   const bc=cache.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);bc.lineCap=ctx.lineCap;bc.lineJoin=ctx.lineJoin;drawBody(bc);
+   Object.assign(cache,{size,px,r,detail,heading,v:v.slice(),n0:n[0],due:t+(fresh?period*(.15+.85*(c.id%17)/17):period),time:t});
+  }
+  cache.seen=t;const d=cache.size/cache.px;ctx.drawImage(cache.canvas,-d/2,-d/2,d,d);
+  }
+ }
+ const jaw=Math.max(0,Math.min(1,(v[1]-.18)*8));if(jaw>.015){ctx.save();ctx.rotate(heading);ctx.globalAlpha=jaw;const l=r*(.14+v[1]*.48);ctx.fillStyle='rgba(196,126,97,.89)';ctx.strokeStyle='#e2b59b';ctx.lineWidth=r*.022;ctx.beginPath();for(const sign of [-1,1]){ctx.moveTo(r*.85,sign*r*.28);ctx.quadraticCurveTo(r+l,sign*r*.33,r+l,sign*r*.10);ctx.quadraticCurveTo(r*.98,sign*r*.22,r*.84,sign*r*.12);ctx.closePath()}ctx.fill();if(detail>.35)ctx.stroke();ctx.restore()}
+ if(c.damage>.1){membrane(1.02);ctx.strokeStyle=`rgba(255,154,111,${c.damage*.75})`;ctx.lineWidth=r*.07;ctx.stroke()}
+ if(ownCell){const energy=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),ring=r*(1+.32*v[0]+.31*v[1]+.115*v[2])+4,span=c.degree?Math.PI*.65:Math.PI*2;ctx.strokeStyle='rgba(189,238,222,.20)';ctx.lineWidth=1.4/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2+span/2);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring,-Math.PI/2-span/2,-Math.PI/2-span/2+energy*span);ctx.stroke();for(let i=0;i<3;i++){const s=c.chemical[i];if(s<.08)continue;ctx.strokeStyle=rgba(signalColors[i+2],Math.min(.9,s));ctx.lineWidth=2/zoom;ctx.beginPath();ctx.arc(0,0,ring+4,-Math.PI/2+i*2.09,-Math.PI/2+i*2.09+s*1.75);ctx.stroke()}}
+ ctx.restore();
+}
+function visualFood(t,visible){
+ const small=zoom<.4,groups=[[],[],[]];for(const p of world.food)if(visible(p))groups[p.type].push(p);
+ for(let type=0;type<3;type++){ctx.beginPath();for(const p of groups[type]){const r=2+Math.sqrt(p.mass),a=p.phase+t*.12,co=Math.cos(a),si=Math.sin(a);if(small)ctx.rect(p.x-r/2,p.y-r/2,r,r);else if(type===0){ctx.moveTo(p.x+co*r*1.5,p.y+si*r*1.5);ctx.ellipse(p.x,p.y,r*1.5,r*.7,a,0,Math.PI*2)}else if(type===1){ctx.moveTo(p.x+r,p.y);ctx.arc(p.x,p.y,r,0,Math.PI*2)}else{ctx.moveTo(p.x-co*r,p.y-si*r);ctx.lineTo(p.x+si*r,p.y-co*r);ctx.lineTo(p.x+co*r,p.y+si*r);ctx.lineTo(p.x-si*r,p.y+co*r);ctx.closePath()}}
+ ctx.fillStyle=rgba(cols[type],small?.45:.65);ctx.fill();if(!small){ctx.strokeStyle=rgba(cols[type],.9);ctx.lineWidth=.9;ctx.stroke()}}
+}
+const waterRandom=Array.from({length:1000},(_,i)=>{const x=Math.sin(i*78.233+4.61)*43758.5453;return x-Math.floor(x)});
+function visualWater(t,target=ctx){
+ const ctx=target;
+ // Three vector depth planes; static seed, slow camera parallax, no raster textures.
+ const w=view.w,h=view.h;const g=ctx.createLinearGradient(0,0,w,h),warm=.5+.5*Math.sin(cam.x*.003+cam.y*.002),cool=Math.round(24+warm*14);g.addColorStop(0,'#081921');g.addColorStop(.53,`rgb(11,${cool+12},${cool+17})`);g.addColorStop(1,'#07131d');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ const hash=i=>waterRandom[i];const wrap=(v,m)=>(v%m+m)%m;
+ for(let layer=0;layer<2;layer++){ctx.beginPath();for(let i=0;i<80;i++){if((i%4===0)!==(layer===0))continue;let x=wrap(hash(i*3)*w-cam.x*.08+t*(i%3-1)*.7,w),y=wrap(hash(i*3+1)*h-cam.y*.08+t*.32,h),r=.7+hash(i*3+2)*2.1;ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,Math.PI*2)}ctx.fillStyle=layer===0?'#84cdbb26':'#90b8c315';ctx.fill()}
+ for(let i=0;i<3;i++){let x=wrap(hash(900+i)*w-cam.x*.035,w),y=wrap(hash(920+i)*h-cam.y*.035,h),r=85+hash(940+i)*170;let haze=ctx.createRadialGradient(x,y,0,x,y,r);haze.addColorStop(0,i%3===0?'#367e7030':'#31577424');haze.addColorStop(1,'#10263200');ctx.fillStyle=haze;ctx.fillRect(x-r,y-r,r*2,r*2)}
+ ctx.lineWidth=.8;ctx.strokeStyle='#82c9c014';ctx.beginPath();for(let i=0;i<9;i++){const x=wrap(hash(310+i)*w-cam.x*.12+t*.9,w),y=wrap(hash(330+i)*h-cam.y*.12+t*.5,h),span=100+hash(350+i)*200;ctx.moveTo(x-span,y);ctx.bezierCurveTo(x-span*.5,y-40,x+span*.4,y+50,x+span,y-12)}ctx.stroke();
+ // Sparse distant organic filaments have no simulation or resource role.
+ ctx.strokeStyle='#9acbb510';ctx.lineWidth=1.2;ctx.beginPath();for(let i=0;i<5;i++){const x=wrap(hash(510+i)*w-cam.x*.19,w),y=wrap(hash(530+i)*h-cam.y*.19,h),a=hash(550+i)*6.28,co=Math.cos(a),si=Math.sin(a);ctx.moveTo(x,y);ctx.quadraticCurveTo(x+co*42-si*15,y+si*42+co*15,x+co*82,y+si*82);ctx.moveTo(x+co*42,y+si*42);ctx.quadraticCurveTo(x+co*55+si*18,y+si*55-co*18,x+co*65+si*27,y+si*65-co*27)}ctx.stroke();
+}
+
+function visualBond(l,a,b,t){
+ const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;if(d>700)return;
+ const nx=-dy/d,ny=dx/d,ra=world.r(a),rb=world.r(b),own=a.team===1,stress=Math.min(1,l.stress||0),flow=l.flow||0;
+ const bend=Math.sin(t*1.2+l.a)*Math.min(8,d*.08),mx=(a.x+b.x)/2+nx*bend,my=(a.y+b.y)/2+ny*bend;
+ const w=Math.min(ra,rb)*(.19+.15*Math.min(a.tissue[1],b.tissue[1]))/(1+Math.min(2,l.strain||0)*.6),end=w*1.5;
+ ctx.beginPath();ctx.moveTo(a.x+nx*end,a.y+ny*end);ctx.quadraticCurveTo(mx+nx*w,my+ny*w,b.x+nx*end,b.y+ny*end);ctx.lineTo(b.x-nx*end,b.y-ny*end);ctx.quadraticCurveTo(mx-nx*w,my-ny*w,a.x-nx*end,a.y-ny*end);ctx.closePath();ctx.fillStyle=stress>.55?'#8f5e4d95':own?'#457e739c':'#38564b85';ctx.fill();ctx.strokeStyle=stress>.55?'#dca28d99':own?'#8dc6b49c':'#7198895c';ctx.lineWidth=.85/zoom;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);ctx.strokeStyle=own?'#a2d4b366':'#8baa9260';ctx.lineWidth=Math.max(.65,w*.24);ctx.stroke();
+ if(zoom>.55&&Math.abs(flow)>.035){for(let j=0;j<3;j++){const u=((t*(.22+Math.min(1,Math.abs(flow))*.18)*Math.sign(flow)+j/3)%1+1)%1,iv=1-u,x=iv*iv*a.x+2*iv*u*mx+u*u*b.x,y=iv*iv*a.y+2*iv*u*my+u*u*b.y;ctx.beginPath();ctx.arc(x,y,Math.max(1/zoom,w*.16),0,Math.PI*2);ctx.fillStyle=own?'#c5f6ce':'#a9c5b0';ctx.fill()}}
+}
+let visualHistoryWorld=null,visualHistory=new Map(),visualEvents=[],visualLastTime=-1;
+function visualEffects(t){
+ if(visualHistoryWorld!==world){visualHistoryWorld=world;visualHistory.clear();visualEvents=[];visualLastTime=-1}
+ if(t!==visualLastTime){visualLastTime=t;const next=new Map();
+ for(const c of world.cells){const old=visualHistory.get(c.id),intake=c.intake||[0,0,0];next.set(c.id,{intake:intake.slice(),damage:c.damage});if(!old)continue;
+  for(let i=0;i<3;i++){const gain=intake[i]-old.intake[i];if(gain>.01&&visualEvents.length<100)visualEvents.push({id:c.id,x:c.x,y:c.y,time:t,color:cols[i],kind:0,strength:Math.min(1,gain/2)})}
+  if(c.damage>old.damage+.2&&visualEvents.length<100)visualEvents.push({id:c.id,x:c.x,y:c.y,time:t,color:'#f0a58c',kind:1,strength:c.damage});
+ }
+ visualHistory=next;visualEvents=visualEvents.filter(e=>t-e.time<.55&&t>=e.time)}if(!visualEvents.length)return;const map=new Map(world.cells.map(c=>[c.id,c]));
+ for(const e of visualEvents){const c=map.get(e.id);if(!c)continue;const u=(t-e.time)/.55,r=world.r(c);ctx.save();ctx.translate(c.x,c.y);ctx.globalAlpha=(1-u)*(.4+.5*e.strength);ctx.strokeStyle=e.color;ctx.fillStyle=e.color;ctx.lineWidth=1.1/zoom;
+  if(e.kind){ctx.beginPath();ctx.arc(0,0,r*(1.04+u*.36),c.heading-.9,c.heading+.9);ctx.stroke()}
+  else for(let j=0;j<4;j++){const a=j*Math.PI/2+c.phase,rr=r*(1.15-u*.65);ctx.beginPath();ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,Math.max(.7,r*.045*(1-u*.5)),0,Math.PI*2);ctx.fill()}
+  ctx.restore();
+ }
+}
+
+// Raster backing surfaces are private framebuffers, generated exclusively from vector gradients.
+// They do not contain image assets and are rebuilt at the exact output resolution.
+let vignetteBuffer=null,vignetteKey="";
+function visualVignette(target=ctx){
+ const ctx=target;
+ const w=cv.width,h=cv.height,key=w+":"+h+":"+view.dpr;
+ if(key!==vignetteKey||!vignetteBuffer){
+  vignetteBuffer=document.createElement("canvas");vignetteBuffer.width=w;vignetteBuffer.height=h;const c=vignetteBuffer.getContext("2d");c.setTransform(view.dpr,0,0,view.dpr,0,0);
+  const g=c.createRadialGradient(view.w/2,view.h/2,Math.min(view.w,view.h)*.24,view.w/2,view.h/2,Math.hypot(view.w,view.h)*.58);g.addColorStop(0,"#07161700");g.addColorStop(1,"#041010a0");c.fillStyle=g;c.fillRect(0,0,view.w,view.h);vignetteKey=key;
+ }
+ ctx.drawImage(vignetteBuffer,0,0,view.w,view.h);
+}
+</script><script>/* One procedural body per creature. Cached body art is built from vectors in
+ * local coordinates, never from simulated cell/tissue members. */
+const organismArt=new Map();let organismArtWorld=null,organismArtSweep=-Infinity,organismArtPixels=0;
+const organismUnit=Array.from({length:32},(_,i)=>{const a=i*Math.PI/16;return [a,Math.cos(a),Math.sin(a)]});
+function organismShape(c,v,n){
+ const [photo,hunt,armor]=v,stage=c.stage,elong=1+.025*stage+.16*hunt-.09*photo,width=1/elong,phase=c.phase;
+ const points=organismUnit.map(([a,x,y])=>{
+  const lobes=(stage===1?.085:stage===2?.045:.025)*Math.cos(3*a+phase)+.065*armor*Math.cos(6*a+phase);
+  const front=.17*hunt*Math.max(0,x)**3-.13*hunt*Math.max(0,-x)**2;
+  const f=1+lobes+front+.12*photo*Math.cos(2*a+phase*.28)-.045*n[0]*Math.cos(8*a);
+  return [x*elong*f,y*width*f];
+ });
+ return {points,elong,width};
+}
+function organismMembrane(b,points,r,f=1){
+ b.beginPath();const last=points.at(-1),first=points[0],k=r*f;b.moveTo((last[0]+first[0])*k/2,(last[1]+first[1])*k/2);
+ for(let i=0;i<points.length;i++){const a=points[i],q=points[(i+1)%points.length];b.quadraticCurveTo(a[0]*k,a[1]*k,(a[0]+q[0])*k/2,(a[1]+q[1])*k/2)}b.closePath();
+}
+function paintOrganism(b,c,r,v,n,shape,detail,own,inspect,z,t){
+ const [photo,hunt,armor]=v,stage=c.stage,{points,elong,width}=shape,hue=visualPalette({traits:v}),color=(l,a=1,s=43)=>'hsla('+hue+','+s+'%,'+l+'%,'+a+')';
+ const body=f=>organismMembrane(b,points,r,f),ell=(x,y,rx,ry,angle=0)=>{b.beginPath();b.ellipse(x*r,y*r,rx*r,ry*r,angle,0,Math.PI*2)},line=Math.max(.65/z,r*.017);
+ // The external anatomy varies with acquired feeding and movement traits.
+ if(stage>=2&&detail>.035){
+  const spread=.56+.25*(1-photo)+.10*n[0],sweep=Math.sin(t*5+c.phase)*.055;
+  const count=stage===3&&hunt>.32?2:1;
+  for(const sign of [-1,1])for(let i=0;i<count;i++){
+   const x=-.36+i*.55;b.beginPath();b.moveTo((x-.27)*r,sign*.40*r);b.bezierCurveTo((x-.53)*r,sign*(spread+sweep)*r,(x-.24)*r,sign*(spread+.25)*r,(x+.03)*r,sign*.43*r);b.closePath();b.fillStyle=color(29,.9);b.fill();b.lineWidth=line;b.strokeStyle=color(60,.72);b.stroke();
+  }
+  if(stage===3&&hunt>photo){b.beginPath();b.moveTo(-r*.76,-r*.10);b.quadraticCurveTo(-r*1.35,-r*.33,-r*1.22,0);b.quadraticCurveTo(-r*1.35,r*.33,-r*.76,r*.10);b.closePath();b.fillStyle=color(29);b.fill();b.stroke()}
+ }
+ body(1);const g=b.createRadialGradient(-r*.31,-r*.37,r*.035,0,0,r*1.23);g.addColorStop(0,color(46));g.addColorStop(.52,color(27));g.addColorStop(1,color(12));b.fillStyle=g;b.fill();b.lineWidth=own?Math.max(1.4/z,r*.022):line;b.strokeStyle=c.team===1?'#c3efcf':color(62,.88);b.stroke();
+ if(detail>.035){
+  b.save();body(.98);b.clip();
+  body(.89);b.strokeStyle=color(72,.22+.18*armor);b.lineWidth=r*.023;b.stroke();
+  // Continuous cavity, not a row of previous-stage units.
+  const cavity=stage===1?.43:.63;
+  ell(-.12,0,cavity,.25+.07*photo,-.10*photo);const inner=b.createRadialGradient(-r*.24,-r*.12,0,-r*.10,0,r*.67);inner.addColorStop(0,color(57,.48));inner.addColorStop(1,color(13,.18));b.fillStyle=inner;b.fill();b.strokeStyle=color(74,.30);b.lineWidth=r*.018;b.stroke();
+  if(stage>=2){b.strokeStyle=color(78,.42);b.lineCap='round';b.lineWidth=r*.025;b.beginPath();b.moveTo(-r*.75,0);b.bezierCurveTo(-r*.33,-r*.17,r*.15,r*.15,r*.73,0);b.stroke();
+   for(const sign of [-1,1]){b.beginPath();b.moveTo(-r*.28,0);b.quadraticCurveTo(-r*.31,sign*r*.22,-r*.52,sign*r*.37);b.moveTo(r*.21,0);b.quadraticCurveTo(r*.26,sign*r*.17,r*.48,sign*r*.34);b.strokeStyle=color(79,.23);b.lineWidth=r*.014;b.stroke()}
+  }
+  const f=c.tissue;
+  // Four spatial functions stay distinct and their relative size follows physiology.
+  for(let i=0;i<4;i++){
+   const strength=f[i],sign=i%2?1:-1,x=i<2?-.37:.37,y=sign*(.30+.055*photo),size=.14+.16*strength;
+   ell(x,y,size+.08,.065+.08*strength,sign*.35);b.fillStyle=rgba(['#93d28d','#84c9d7','#e7a17b','#ded394'][i],(inspect?.55:.18)+.30*strength);b.fill();b.strokeStyle=rgba(['#c8f4a8','#a7dced','#f6be9e','#f2e7ac'][i],(inspect?.60:.15)+strength*.25);b.lineWidth=r*.013;b.stroke();
+  }
+  // Electrical adaptation changes actual anatomy, not just the external HUD.
+  if(stage>=2&&c.neural>.12){
+   const strength=Math.min(1,c.neural);b.lineCap='round';b.lineJoin='round';
+   b.strokeStyle=rgba('#9de5ec',.24+.60*strength);b.lineWidth=r*(.022+.018*strength);
+   b.beginPath();b.moveTo(-r*.64,0);b.bezierCurveTo(-r*.18,r*.11,r*.12,-r*.10,r*.57,0);b.stroke();
+   b.lineWidth=r*.014;for(const sign of [-1,1]){b.beginPath();b.moveTo(r*.12,0);b.quadraticCurveTo(r*.24,sign*r*.15,r*.42,sign*r*.29);b.moveTo(-r*.22,0);b.quadraticCurveTo(-r*.38,sign*r*.13,-r*.51,sign*r*.26);b.stroke()}
+   ell(.12,0,.055+.06*strength,.07+.05*strength);b.fillStyle=rgba('#d2f9f5',.34+.45*strength);b.fill();
+  }
+  if(stage===3){
+   // A bounded differentiated sensory structure and a polarized feeding cavity.
+   ell(.59,0,.13+.06*hunt,.15,0);b.fillStyle=color(15,.8);b.fill();b.strokeStyle=color(77,.53);b.lineWidth=r*.02;b.stroke();
+   ell(.62,-.045,.038,.045);b.fillStyle=color(84,.86);b.fill();
+  }
+  if(armor>.18){b.beginPath();for(let i=0;i<6;i++){let a=i*Math.PI/3+c.phase;const x=Math.cos(a),y=Math.sin(a);b.moveTo(x*r*.89,y*r*.89);b.lineTo(x*r*.76-y*r*.07,y*r*.76+x*r*.07)}b.strokeStyle='#a1ceda99';b.lineWidth=r*.027;b.stroke()}
+  b.restore();
+ }
+ if(hunt>.22){const l=.07+.17*hunt,front=elong*.82;b.beginPath();b.moveTo(r*front,-r*.17);b.quadraticCurveTo(r*(front+l),-r*.25,r*(front+l),-r*.045);b.lineTo(r*(front-.035),0);b.lineTo(r*(front+l),r*.045);b.quadraticCurveTo(r*(front+l),r*.25,r*front,r*.17);b.closePath();b.fillStyle='#bd876ac0';b.fill();b.strokeStyle='#f0b59b80';b.lineWidth=line;b.stroke()}
+}
+function visualOrganism(c,t){
+ if(organismArtWorld!==world){organismArtWorld=world;organismArt.clear();organismArtPixels=0;organismArtSweep=-Infinity}
+ if(t-organismArtSweep>1){organismArtSweep=t;for(const [id,q] of organismArt)if(t-q.seen>1.5){organismArtPixels-=q.size*q.size;organismArt.delete(id)}}
+ if(c.stage===0){visualCell(c,t);return}
+ const r=world.r(c),v=c.traits,n=c.niche,own=!world.collective?.active&&c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,c.team===1,visualDensity);let shape;
+ // A cache hit needs only its image transform. Calculate the exact contour
+ // on demand for direct painting, cache refresh, inspection or live damage.
+ const geometry=()=>shape||(shape=organismShape(c,morph.v,morph.n));
+ ctx.save();ctx.translate(c.x,c.y);ctx.rotate(morph.heading);
+ if(scale<8){ctx.beginPath();ctx.ellipse(0,0,r*geometry().elong,r*geometry().width,0,0,Math.PI*2);ctx.fillStyle='hsl('+visualPalette(c)+',40%,28%)';ctx.fill();ctx.strokeStyle='hsl('+visualPalette(c)+',40%,61%)';ctx.lineWidth=1/zoom;ctx.stroke();ctx.restore();return}
+ const px=Math.ceil(zoom*view.dpr*16)/16,size=Math.ceil(r*3.1*px/16)*16,inspect=own&&tissueView;
+ let art=organismArt.get(c.id);const budget=10000000;
+ if(own||size>768||organismArtPixels-(art?art.size*art.size:0)+size*size>budget){paintOrganism(ctx,c,r,morph.v,morph.n,geometry(),detail,own,inspect,zoom,t)}
+ else{
+  const changed=!art||art.stage!==c.stage||art.size!==size||Math.abs(art.px-px)>.0001||Math.abs(art.r-r)*zoom>.9||Math.abs(art.detail-detail)>.08||morph.v.some((v,i)=>Math.abs(v-art.v[i])>.035)||morph.n.some((v,i)=>Math.abs(v-art.n[i])>.07)||c.tissue.some((v,i)=>Math.abs(v-art.functions[i])>.075)||Math.abs(c.neural-(art.neural||0))>.04||t>=art.due;
+  if(changed){const fresh=!art;if(fresh){const canvas=document.createElement('canvas');art={canvas,bc:canvas.getContext('2d')};organismArt.set(c.id,art)}
+   if(art.size!==size){organismArtPixels+=size*size-(art.size||0)**2;art.canvas.width=art.canvas.height=size}
+   const bc=art.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);paintOrganism(bc,c,r,morph.v,morph.n,geometry(),detail,false,false,zoom,t);
+   Object.assign(art,{size,px,r,detail,stage:c.stage,v:morph.v.slice(),n:morph.n.slice(),functions:c.tissue.slice(),neural:c.neural,due:t+(fresh?.22+.45*(c.id%23)/23:.62)})
+  }
+  art.seen=t;const d=art.size/art.px;ctx.drawImage(art.canvas,-d/2,-d/2,d,d);
+ }
+ if(c.damage>.1||c.chemical[1]>.08){organismMembrane(ctx,geometry().points,r,1.035);ctx.strokeStyle=c.damage>.1?rgba('#f0a58c',Math.min(1,c.damage*.85)):rgba('#85b9da',c.chemical[1]);ctx.lineWidth=2/zoom;ctx.stroke()}
+ if(own){
+  // Readable reserve curve follows the actual elongated body, not a huge circle.
+  const reserve=Math.max(0,Math.min(1,c.energy/(c.m*2.7))),rx=r*geometry().elong*1.17+3/zoom,ry=r*geometry().width*1.17+3/zoom,start=-Math.PI*.83,end=start+Math.PI*1.30;
+  ctx.strokeStyle='#bdeede40';ctx.lineWidth=1.3/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,end);ctx.stroke();ctx.strokeStyle='#b7f5de';ctx.lineWidth=2/zoom;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,start,start+(end-start)*reserve);ctx.stroke();
+ }
+ ctx.restore();
+}
+</script><script>
 "use strict";
 const $=id=>document.getElementById(id),cv=$("field"),ctx=cv.getContext("2d"),mini=$("mini").getContext("2d");
-let world=createWorld(42),tissueView=false,playing=false,paused=false,dead=false,mode=0,zoom=2.1,autoZoom=true,cam={x:world.W/2,y:world.H/2},view={w:innerWidth,h:innerHeight,dpr:1},pointer={x:0,y:0,down:false},keys=new Set(),last=0,acc=0,toastUntil=0,uiTime=0;
-const cols=["#a1ce71","#e79a76","#85b9da","#9bd3cc","#b18bd8","#cfca85","#b4a898"],names=["Фототрофия","Хищничество","Минерализация","Фильтрация","Паразитизм","Симбиоз","Покой"];
-$("traits").innerHTML=names.map((n,i)=>'<div class="trait"><span>'+n+'</span><b><i id="trait'+i+'" style="background:'+cols[i]+'"></i></b><span id="value'+i+'">0</span></div>').join("");
-function resize(){view={w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};cv.width=view.w*view.dpr;cv.height=view.h*view.dpr}
+const waterCanvas=$("water"),waterCtx=waterCanvas.getContext("2d",{alpha:false}),vignetteCanvas=$("vignette"),vignetteCtx=vignetteCanvas.getContext("2d");let lastBackground=null;
+const {createOrganismWorld,STAGES,specialization,DIET_BUDGET}=OrganismWorld;
+let world=createOrganismWorld(42),tissueView=false,playing=false,paused=false,dead=false,completed=false,mode=0,zoom=2.1,autoZoom=true,cam={x:world.W/2,y:world.H/2},view={w:innerWidth,h:innerHeight,dpr:1},pointer={x:0,y:0,down:false},keys=new Set(),last=0,acc=0,toastUntil=0,uiTime=0;
+let focusArea={height:view.h,y:view.h/2};
+const cols=["#a1ce71","#e79a76","#85b9da","#9bd3cc","#b18bd8","#cfca85","#b4a898"],names=["Фототрофия","Челюсти","Панцирь","Фильтрация","Паразитизм","Симбиоз","Покой"];
+const stageNames=["Клетка","Колониальный организм","Тканевый организм","Органное существо"];
+const signalIds=["attract","repel","feed","guard","grow","pulse"],signalColors=["#b3dfb2","#df9280","#a1ce71","#e79a76","#85b9da","#91d9e3"];
+$("traits").innerHTML=names.map((n,i)=>'<div class="trait"><span>'+n+'</span><b><i id="trait'+i+'" style="background:'+cols[i]+'"></i></b><span id="value'+i+'">0%</span></div>').join("")+'<div class="trait light-readout" title="Освещённость организма"><span>Свет</span><b><i id="lightbar"></i></b><span id="lightValue">0%</span></div>';
+function resize(){view={w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};focusArea={height:view.h,y:view.h/2};cv.width=view.w*view.dpr;cv.height=view.h*view.dpr;waterCanvas.width=vignetteCanvas.width=cv.width;waterCanvas.height=vignetteCanvas.height=cv.height;lastBackground=null;vignetteCtx.setTransform(view.dpr,0,0,view.dpr,0,0);visualVignette(vignetteCtx)}
 addEventListener("resize",resize);resize();
-const own=()=>world.cells.filter(c=>c.team===1&&c.m>0), core=()=>own()[0];
+const core=()=>world.player(),own=()=>world.organisms.filter(c=>c.team===1&&c.m>=4),regional=()=>world.collective.active?world.ownMembers().some(c=>c.stage>=1):!!core()&&core().stage>=1;
 function screen(x,y){return {x:(x-view.w/2)/zoom+cam.x,y:(y-view.h/2)/zoom+cam.y}}
-function toast(s){$("message").textContent=s;$("message").classList.add("show");toastUntil=performance.now()+1500}
-function reset(){$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";world=createWorld(Date.now()>>>0);cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ"}
-$("start").onclick=reset;$("restart").onclick=reset;
-function toggle(){if(!playing||dead)return;paused=!paused;$("pause").textContent=paused?"▶":"Ⅱ"}
+function toast(s,duration=1500){$("message").textContent=s;$("message").classList.add("show");toastUntil=performance.now()+duration}
+function showOutcome(success){
+ if(success&&completed)return;
+ const group=world.colonyStatus(),n=world.coordinationStatus(),seconds=Math.floor(world.time),minutes=Math.floor(seconds/60);
+ if(success)completed=true;else dead=true;
+ paused=true;acc=0;keys.clear();pointer.down=false;
+ $("menuTitle").classList.add("outcome-title");$("menuTitle").textContent=success?"Сверхколония сформирована":world.collective.active?"Колония погибла":"Организм погиб";
+ $("outcomeKicker").textContent=success?"ЦЕЛЬ ДОСТИГНУТА":completed?"ЖИЗНЕННЫЙ ЦИКЛ ЗАВЕРШЁН":"ЭВОЛЮЦИЯ ПРЕРВАНА";
+ const labels={central:"нервный центр",distributed:"распределённая сеть",decentralized:"независимые организмы"};
+ $("outcomeCopy").textContent=success?"Жизнеспособных групп: "+group.viableGroups+". Разделённые территории удерживались 30 секунд. Координация: "+labels[n.mode]+". Можно продолжить развитие в этом мире.":completed?"Сверхколония была сформирована, но её жизненный цикл закончился. Начните новый мир, чтобы исследовать другой путь развития.":world.collective.active?"Популяция вымерла. Попробуйте другую пищевую специализацию и распределите организмы между источниками ресурсов.":"Основной организм погиб до перехода к колонии. Попробуйте другую пищевую специализацию и создайте самостоятельное потомство.";
+ $("resultTime").textContent=minutes+":"+String(seconds%60).padStart(2,"0");$("resultBirths").textContent=String(world.stats.divisions);$("resultLiving").textContent=String(group.count);
+ for(const id of ["outcomeKicker","outcomeCopy","outcomeSummary"])$(id).hidden=false;
+ $("menuIntro").hidden=true;$("continue").hidden=!success;$("start").textContent="Новая игра";$("pause").textContent="▶";$("menu").hidden=false;updateHUD();$(success?"continue":"start").focus({preventScroll:true});
+}
+function resumeLife(){if(!completed||dead||$("menu").hidden)return;$("menu").hidden=true;paused=false;acc=0;keys.clear();pointer.down=false;$("pause").textContent="Ⅱ";updateHUD();cv.focus({preventScroll:true})}
+function reset(){lightLayer.clear();completed=false;$("menuTitle").classList.remove("outcome-title");$("menuTitle").textContent="MORPHOTAXIS";$("start").textContent="Начать";for(const id of ["outcomeKicker","outcomeCopy","outcomeSummary","continue"])$(id).hidden=true;$("menuIntro").hidden=false;world=createOrganismWorld(Date.now()>>>0);cam={x:world.W/2,y:world.H/2};zoom=2.1;autoZoom=true;tissueView=false;select(0);playing=true;paused=dead=false;acc=0;keys.clear();pointer.down=false;$("menu").hidden=true;$("pause").textContent="Ⅱ";updateHUD()}
+$("start").onclick=reset;$("restart").onclick=reset;$("continue").onclick=resumeLife;
+function toggle(){if(!playing||dead||!$("menu").hidden)return;paused=!paused;$("pause").textContent=paused?"▶":"Ⅱ";updateHUD()}
 $("pause").onclick=toggle;
-function candidate(){return own().filter(c=>c.m>=39&&c.energy>=24&&c.cd<=0&&c.degree<3).sort((a,b)=>b.m-a.m)[0]}
-function divide(){if(!playing||paused)return;let c=candidate();if(c&&world.split(c))toast("Деление")}
-function fuse(){if(!playing||paused)return;let o=own(),best=null,d=Infinity;for(let i=0;i<o.length;i++)for(let j=i+1;j<o.length;j++){let a=o[i],b=o[j],v=Math.hypot(a.x-b.x,a.y-b.y);if(a.cd<=0&&b.cd<=0&&a.m+b.m<=180&&v<d&&v<=world.r(a)+world.r(b)+7){best=[a,b];d=v}}if(best&&world.fuse(...best))toast("Слияние");else toast("Сблизьте клетки")}
-const signalIds=["attract","repel","feed","guard","grow"],signalColors=["#b3dfb2","#df9280","#a1ce71","#e79a76","#85b9da"];
-function select(n){if(n>=2&&own().length<3)return;mode=n;signalIds.forEach((id,i)=>{$(id).classList.toggle("active",i===n);$(id).setAttribute("aria-pressed",String(i===n))})}
-select(0);$("split").onclick=divide;$("fusion").onclick=fuse;$("attract").onclick=()=>select(0);$("repel").onclick=()=>select(1);$("feed").onclick=()=>select(2);$("guard").onclick=()=>select(3);$("grow").onclick=()=>select(4);$("clear").onclick=()=>world.signals.splice(0);
-cv.addEventListener("pointerdown",e=>{if(!playing||paused)return;if(e.button===2){let p=screen(e.clientX,e.clientY);world.mark(p.x,p.y,mode)}else if(e.button===0&&own().length>=3){let p=screen(e.clientX,e.clientY);world.mark(p.x,p.y,mode)}else if(e.button===0){pointer={x:e.clientX,y:e.clientY,down:true};cv.setPointerCapture(e.pointerId)}});
+function toggleInspection(){if(!playing||dead||world.collective.active||!regional())return;tissueView=!tissueView;updateHUD()}
+$("inspect").onclick=toggleInspection;
+function enterColony(){if(!playing||paused||dead||!world.enterCollective())return;pointer.down=false;tissueView=false;keys.clear();autoZoom=true;toast("Колония · направляйте потомков химическими сигналами",3400);updateHUD()}
+$("collective").onclick=enterColony;
+function divide(){if(!playing||paused||dead||world.collective.active)return;const c=core();if(world.canSplit(c)&&world.split(c)){toast("Самостоятельное потомство");updateHUD()}}
+function fusionPair(){const c=core();if(!playing||paused||dead||!c||world.collective.active)return null;let best=null,d=Infinity;for(const p of own()){if(p===c)continue;const v=Math.hypot(p.x-c.x,p.y-c.y);if(v<d&&world.canFuse(c,p)){best=p;d=v}}return best}
+function fuse(){if(!playing||paused||dead||world.collective.active)return;const p=fusionPair();if(p&&world.fuse(core(),p)){toast("Слияние");updateHUD()}else toast("Нужно близкое существо своего вида и уровня",2000)}
+function select(n){if(n<0||n>=signalIds.length||(n===5&&!world.canPulse())||(n>=2&&!regional()))return;const changed=mode!==n;mode=n;if(changed&&n===5&&playing)toast("Импульс · коснитесь зрелого организма; повторите после восстановления",2800);signalIds.forEach((id,i)=>{$(id).classList.toggle("active",i===n);$(id).setAttribute("aria-pressed",String(i===n))})}
+select(0);$("split").onclick=divide;$("fusion").onclick=fuse;$("attract").onclick=()=>select(0);$("repel").onclick=()=>select(1);$("feed").onclick=()=>select(2);$("guard").onclick=()=>select(3);$("grow").onclick=()=>select(4);$("pulse").onclick=()=>select(5);$("clear").onclick=()=>world.signals.splice(0);
+function placeSignal(p){if(!playing||paused||dead)return false;if(mode===5){const ok=world.pulse(p.x,p.y);if(!ok)toast("Нужен зрелый организм рядом, энергия и восстановление",2200);else{toast("Электрический импульс",1100);updateHUD()}return ok}if(!world.mark(p.x,p.y,mode))return false;const s=world.signals.at(-1),members=world.collective.active?world.ownMembers():[core()].filter(Boolean);if(members.length&&!members.some(c=>Math.hypot(c.x-s.x,c.y-s.y)<=s.radius))toast("Сигнал вне досягаемости");return true}
+cv.addEventListener("pointerdown",e=>{if(!playing||paused||dead)return;if(e.button===2||(e.button===0&&world.collective.active)){placeSignal(screen(e.clientX,e.clientY))}else if(e.button===0){pointer={x:e.clientX,y:e.clientY,down:true};cv.setPointerCapture(e.pointerId)}});
+$("mini").addEventListener("pointerdown",e=>{if(!playing||paused||dead||![0,2].includes(e.button))return;e.preventDefault();e.stopPropagation();const b=$("mini").getBoundingClientRect();placeSignal({x:(e.clientX-b.left)/b.width*world.W,y:(e.clientY-b.top)/b.height*world.H})});
+$("mini").oncontextmenu=e=>e.preventDefault();
 cv.addEventListener("pointermove",e=>{pointer.x=e.clientX;pointer.y=e.clientY});
 cv.addEventListener("pointerup",()=>pointer.down=false);cv.addEventListener("pointercancel",()=>pointer.down=false);cv.oncontextmenu=e=>e.preventDefault();
-cv.addEventListener("wheel",e=>{e.preventDefault();autoZoom=false;zoom=Math.max(.22,Math.min(2.6,zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
-addEventListener("keydown",e=>{if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==="Escape"||e.code==="Space")toggle();if(!playing||paused)return;if(e.code==="KeyQ")divide();if(e.code==="KeyE")fuse();if(e.code==="Digit1")select(0);if(e.code==="Digit2")select(1);if(e.code==="Digit3")select(2);if(e.code==="Digit4")select(3);if(e.code==="Digit5")select(4);if(e.code==="KeyX")world.signals.splice(0);if(e.code==="KeyF")autoZoom=true;if(e.code==="KeyT")tissueView=!tissueView});
+cv.addEventListener("wheel",e=>{e.preventDefault();autoZoom=false;zoom=Math.max(view.w<=560&&world.collective.active?.10:.22,Math.min(2.6,zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
+addEventListener("keydown",e=>{if(!$("menu").hidden)return;if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==="Escape"||e.code==="Space")toggle();if(e.code==="KeyT"){toggleInspection();return}if(!playing||paused||dead)return;if(e.code==="KeyC")enterColony();if(e.code==="KeyQ")divide();if(e.code==="KeyE")fuse();if(e.code==="Digit1")select(0);if(e.code==="Digit2")select(1);if(e.code==="Digit3")select(2);if(e.code==="Digit4")select(3);if(e.code==="Digit5")select(4);if(e.code==="Digit6")select(5);if(e.code==="KeyX")world.signals.splice(0);if(e.code==="KeyF")autoZoom=true});
 addEventListener("keyup",e=>keys.delete(e.code));addEventListener("blur",()=>{keys.clear();pointer.down=false});
-function input(){let c=core();if(!c)return {};let x=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),y=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));return x||y?{target:{x:c.x+x*100,y:c.y+y*100}}:pointer.down?{target:screen(pointer.x,pointer.y)}:{target:{x:c.x,y:c.y}}}
-function rgba(hex,a){return hex+Math.round(a*255).toString(16).padStart(2,"0")}
-function mixedColor(v){const base=[162,198,184],pal=[[161,206,113],[231,154,118],[133,185,218]],sum=v.reduce((a,b)=>a+b,0),strength=Math.min(.92,sum*.85);return "#"+base.map((n,i)=>Math.round(n*(1-strength)+strength*pal.reduce((s,p,j)=>s+p[i]*v[j],0)/Math.max(sum,.001)).toString(16).padStart(2,"0")).join("")}
-const tissueColors=["#add58a","#83c6d6","#d5a78c","#d6cb91"];
-function render(t){
- ctx.setTransform(view.dpr,0,0,view.dpr,0,0);visualWater(t);
- ctx.save();ctx.translate(view.w/2,view.h/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
- for(let l of world.lights){if(Math.abs(l.x-cam.x)>view.w/zoom/2+l.r||Math.abs(l.y-cam.y)>view.h/zoom/2+l.r)continue;let g=ctx.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);g.addColorStop(0,"#80ab5942");g.addColorStop(.5,"#486d5433");g.addColorStop(1,"#577b4200");ctx.fillStyle=g;ctx.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}
- ctx.strokeStyle="#315b4b";ctx.lineWidth=1/zoom;ctx.strokeRect(0,0,world.W,world.H);
- let x0=cam.x-view.w/zoom/2-100,x1=cam.x+view.w/zoom/2+100,y0=cam.y-view.h/zoom/2-100,y1=cam.y+view.h/zoom/2+100;const visible=c=>c.x>x0&&c.x<x1&&c.y>y0&&c.y<y1;
- visualFood(t,visible);
- for(let s of world.signals){let col=signalColors[s.type],radius=s.radius||650;if(Math.abs(s.x-cam.x)>view.w/zoom/2+radius+45/zoom||Math.abs(s.y-cam.y)>view.h/zoom/2+radius+45/zoom)continue;let g=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,radius);g.addColorStop(0,rgba(col,s.life/18*.13));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.fillRect(s.x-radius,s.y-radius,radius*2,radius*2);ctx.strokeStyle=rgba(col,s.life/18*.65);ctx.lineWidth=1.2/zoom;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(s.x,s.y,12+i*9+(t*9)%9,0,Math.PI*2);ctx.stroke()}if(s.type>=2){ctx.strokeStyle=rgba(col,s.life/18*.25);ctx.setLineDash([4/zoom,8/zoom]);ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}ctx.fillStyle=col;ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);ctx.fill()}
- const byId=new Map(world.cells.map(c=>[c.id,c]));
- if(tissueView){for(const region of world.regions){if(region.team!==1||region.members.length<2)continue;
-  const col=tissueColors[region.role];for(const id of region.members){const c=byId.get(id);if(!c||!visible(c))continue;const radius=world.r(c)*1.6;
-   const glow=ctx.createRadialGradient(c.x,c.y,0,c.x,c.y,radius);glow.addColorStop(0,rgba(col,.17));glow.addColorStop(1,rgba(col,0));ctx.fillStyle=glow;ctx.fillRect(c.x-radius,c.y-radius,radius*2,radius*2);
-  }
- }}
-
- for(const c of world.cells){if(!visible(c))continue;
-  const host=byId.get(c.host),partner=byId.get(c.partner);
-  if(host){let a=Math.atan2(host.y-c.y,host.x-c.x),x=c.x+Math.cos(a)*world.r(c)*.85,y=c.y+Math.sin(a)*world.r(c)*.85,ex=host.x-Math.cos(a)*world.r(host)*.8,ey=host.y-Math.sin(a)*world.r(host)*.8;ctx.strokeStyle="#b18bd8bd";ctx.lineWidth=1.7+c.niche[1]*2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo((x+ex)/2+Math.sin(t*4)*4,(y+ey)/2,ex,ey);ctx.stroke()}
-  if(partner&&c.id<partner.id){ctx.strokeStyle="#cfca8599";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(partner.x,partner.y);ctx.stroke()}
+function input(){if(world.collective.active)return {};let c=core();if(!c)return {};let x=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),y=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));return x||y?{target:{x:c.x+x*100,y:c.y+y*100}}:pointer.down?{target:screen(pointer.x,pointer.y)}:{manualIdle:true}}
+function rgba(hex,a){return hex+Math.round(Math.max(0,Math.min(1,a))*255).toString(16).padStart(2,"0")}
+function mixedColor(v){const base=[162,198,184],pal=[[161,206,113],[231,154,118],[133,185,218]],sum=v.reduce((a,b)=>a+b,0),strength=Math.min(.92,sum*.85);return "#"+base.map((n,i)=>Math.round(n*(1-strength)+(sum?pal.reduce((s,p,j)=>s+p[i]*v[j],0)/sum:n)*strength).toString(16).padStart(2,"0")).join("")}
+const lightLayer=(()=>{
+ let image=null,stamp=null;const pad=96,stats={builds:0,reuses:0};
+ function paint(c,world,camera,v){const {x,y,z}=camera;for(const l of world.lights){if(Math.abs(l.x-x)>v.w/z/2+l.r||Math.abs(l.y-y)>v.h/z/2+l.r)continue;const g=c.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);g.addColorStop(0,"#80ab5942");g.addColorStop(.5,"#486d5433");g.addColorStop(1,"#577b4200");c.fillStyle=g;c.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}}
+ function direct(c,world,camera,v){c.save();c.translate(v.w/2,v.h/2);c.scale(camera.z,camera.z);c.translate(-camera.x,-camera.y);paint(c,world,camera,v);c.restore()}
+ function render(c,world,camera,v){
+  const dpr=v.dpr||1,w=v.w+2*pad,h=v.h+2*pad;if(!world.lights.length)return;
+  if(w*h*dpr*dpr>8000000){direct(c,world,camera,v);return}
+  const z=camera.z,scale=stamp?z/stamp.z:1,dx=stamp?(stamp.x-camera.x)*z:0,dy=stamp?(stamp.y-camera.y)*z:0;
+  const changed=!stamp||stamp.world!==world||stamp.w!==v.w||stamp.h!==v.h||stamp.dpr!==dpr||Math.abs(scale-1)>.015||Math.abs(dx)+v.w/2>w*scale/2||Math.abs(dy)+v.h/2>h*scale/2||world.lights.length!==stamp.lights.length||world.lights.some((l,i)=>{const a=stamp.lights[i];return l.x!==a.x||l.y!==a.y||l.r!==a.r});
+  if(changed){if(!image)image=document.createElement('canvas');const pw=Math.ceil(w*dpr),ph=Math.ceil(h*dpr);if(image.width!==pw||image.height!==ph){image.width=pw;image.height=ph}const ic=image.getContext('2d');ic.setTransform(dpr,0,0,dpr,0,0);ic.clearRect(0,0,w,h);direct(ic,world,camera,{w,h});stamp={world,x:camera.x,y:camera.y,z,w:v.w,h:v.h,dpr,lights:world.lights.map(l=>({x:l.x,y:l.y,r:l.r}))};stats.builds++}else stats.reuses++;
+  const k=z/stamp.z,ox=(stamp.x-camera.x)*z,oy=(stamp.y-camera.y)*z;c.drawImage(image,v.w/2+ox-w*k/2,v.h/2+oy-h*k/2,w*k,h*k);
  }
- for(const l of world.links){const a=byId.get(l.a),b=byId.get(l.b);if(a&&b&&(visible(a)||visible(b)))visualBond(l,a,b,t)}
- const visibleCells=world.cells.filter(visible);beginVisualFrame(t,visibleCells.length);for(const c of visibleCells)visualCell(c,t);
- visualEffects(t);
- if(tissueView){ctx.font=(11/zoom)+"px system-ui";ctx.textAlign="center";for(const region of world.regions){if(region.team!==1||region.members.length<3)continue;
-  let members=region.members.map(id=>byId.get(id)).filter(Boolean);if(!members.length)continue;
-  const x=members.reduce((v,c)=>v+c.x,0)/members.length,y=members.reduce((v,c)=>v+c.y,0)/members.length;
-  const top=Math.min(...members.map(c=>c.y-world.r(c)))-12/zoom;ctx.fillStyle=tissueColors[region.role];ctx.fillText(["Фотосинтез","Транспорт","Защита","Рост"][region.role],x,top);
- }} 
- ctx.restore();
- visualVignette();
+ return {render,stats,clear(){stamp=null;image=null}};
+})();
+
+function render(t){
+ ctx.setTransform(view.dpr,0,0,view.dpr,0,0);ctx.clearRect(0,0,view.w,view.h);
+ // Separate slow water/illumination from the native-resolution moving organisms.
+ // Camera motion and zoom invalidate the backdrop sooner than its 30 Hz cadence.
+ if(!lastBackground||lastBackground.world!==world||t-lastBackground.t>=1/30||t<lastBackground.t||Math.abs(cam.x-lastBackground.x)*zoom>2||Math.abs(cam.y-lastBackground.y)*zoom>2||Math.abs(zoom-lastBackground.z)>.003){waterCtx.setTransform(view.dpr,0,0,view.dpr,0,0);visualWater(t,waterCtx);lightLayer.render(waterCtx,world,{x:cam.x,y:cam.y,z:zoom},view);lastBackground={world,t,x:cam.x,y:cam.y,z:zoom}}
+ ctx.save();ctx.translate(view.w/2,view.h/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
+ ctx.strokeStyle="#315b4b";ctx.lineWidth=1/zoom;ctx.strokeRect(0,0,world.W,world.H);
+ const visible=(c,pad=12)=>Math.abs(c.x-cam.x)<=view.w/zoom/2+pad&&Math.abs(c.y-cam.y)<=view.h/zoom/2+pad;
+ visualFood(t,c=>visible(c,12));
+ for(let s of world.signals){let col=signalColors[s.type],radius=s.radius||650;if(Math.abs(s.x-cam.x)>view.w/zoom/2+radius+45/zoom||Math.abs(s.y-cam.y)>view.h/zoom/2+radius+45/zoom)continue;let g=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,radius);g.addColorStop(0,rgba(col,s.life/18*.13));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.fillRect(s.x-radius,s.y-radius,radius*2,radius*2);ctx.strokeStyle=rgba(col,s.life/18*.65);ctx.lineWidth=1.2/zoom;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(s.x,s.y,12+i*9+(t*9)%9,0,Math.PI*2);ctx.stroke()}{ctx.strokeStyle=rgba(col,s.life/18*.32);ctx.setLineDash([4/zoom,8/zoom]);ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}ctx.fillStyle=col;ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);ctx.fill()}
+ const bodies=world.organisms.filter(c=>visible(c,world.r(c)*1.8+8/zoom));beginVisualFrame(t,bodies.length);
+ const byId=new Map(bodies.map(c=>[c.id,c]));
+ for(const c of bodies){const p=byId.get(c.host||c.partner);if(p&&c.id!==p.id){ctx.strokeStyle=c.host?"#d39b84a0":"#cfca8599";ctx.lineWidth=1.2/zoom;ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(p.x,p.y);ctx.stroke()}}
+ // A body is drawn once, regardless of its evolutionary level.
+ if(world.collective.active){
+  const n=world.coordination,byId=new Map(world.ownMembers().map(c=>[c.id,c])),central=new Set(n.groups.filter(g=>g.mode==='central').flatMap(g=>g.ids)),distributed=new Set(n.groups.filter(g=>g.mode==='distributed').flatMap(g=>g.ids));
+  ctx.save();ctx.lineWidth=1.1/zoom;for(const [a,b] of n.links){const p=byId.get(a),q=byId.get(b);if(!p||!q)continue;const live=p.pulseUntil>t&&q.pulseUntil>t;ctx.strokeStyle=live?'#a1edf0ba':central.has(a)&&central.has(b)?'#86d3e67a':distributed.has(a)&&distributed.has(b)?'#90d4a654':'#90b8a52a';ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();if(live){const f=(t*2+a*.17)%1;ctx.beginPath();ctx.arc(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f,2.1/zoom,0,Math.PI*2);ctx.fillStyle='#c2fbff';ctx.fill()}}
+  for(const g of n.groups){if(g.hub===null)continue;const p=byId.get(g.hub);if(!p)continue;ctx.strokeStyle='#a2e8eea0';ctx.setLineDash([3/zoom,5/zoom]);ctx.beginPath();ctx.arc(p.x,p.y,world.r(p)*1.32+8/zoom,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
+  for(const w of n.waves){const p=byId.get(w.id),life=Math.max(0,1-(t-w.born)/3);if(life<=0)continue;ctx.strokeStyle=rgba('#91d9e3',life*.8);ctx.beginPath();ctx.arc(p?.x??w.x,p?.y??w.y,10+(1-life)*170,0,Math.PI*2);ctx.stroke()}ctx.restore();
+ }
+ bodies.sort((a,b)=>(a.id===core()?.id)-(b.id===core()?.id));for(const c of bodies)visualOrganism(c,t);
+ if(world.collective.active){
+  // Two short, screen-sized brackets identify descendants independently
+  // of their food-derived color. They do not represent physical objects.
+  ctx.save();ctx.strokeStyle='#d5fff1';ctx.lineWidth=1.6/zoom;ctx.lineCap='round';
+  for(const c of bodies){if(c.team!==1)continue;const radius=Math.max(9/zoom,world.r(c)*1.44+3/zoom),a=Math.min(.40,7/(radius*zoom));ctx.beginPath();for(const k of [-Math.PI/2,Math.PI/2]){ctx.moveTo(c.x+Math.cos(k-a)*radius,c.y+Math.sin(k-a)*radius);ctx.arc(c.x,c.y,radius,k-a,k+a)}ctx.stroke()}
+  ctx.restore();
+ }
+ visualEffects(t);ctx.restore();
 }
-function updateHUD(){let o=own();for(const id of signalIds.slice(2))$(id).hidden=o.length<3;if(o.length<3&&mode>=2)select(0);$("state").textContent=o.length>=3?"Химическое управление":world.colonyEstablished?"Восстановление колонии":o.length===2?"Пара клеток":"Одиночная клетка";$("tissueHint").textContent=o.length>=3?(tissueView?"T – обычный вид":"T – ткани"):"";$("controls").innerHTML=o.length>=3?"ЛКМ / ПКМ – сигнал<br>1–5 – тип сигнала":"ЛКМ / WASD – движение<br>ПКМ – сигнал";$("mini").hidden=o.length<3;let mass=o.reduce((s,c)=>s+c.m,0),energy=o.reduce((s,c)=>s+c.energy,0);$("mass").textContent=mass.toFixed(1);$("energy").textContent=energy.toFixed(0);$("energybar").style.width=Math.min(100,energy/Math.max(1,mass*2.7)*100)+"%";$("count").textContent=o.length;
- for(let i=0;i<7;i++){let v=mass?o.reduce((s,c)=>s+(i<3?c.traits[i]:c.niche[i-3])*c.m,0)/mass:0;$("trait"+i).style.width=v*100+"%";$("value"+i).textContent=Math.round(v*100)}
- $("split").disabled=!candidate();$("fusion").disabled=o.length<2;
- if(o.length<3)return;
- mini.fillStyle="#0a2220";mini.fillRect(0,0,300,208);for(let l of world.lights){mini.fillStyle="#42633a55";mini.beginPath();mini.ellipse(l.x/world.W*300,l.y/world.H*208,l.r/world.W*300,l.r/world.H*208,0,0,Math.PI*2);mini.fill()}for(let c of world.cells){mini.fillStyle=c.team===1?"#e2ffcf":mixedColor(c.traits);mini.beginPath();mini.arc(c.x/world.W*300,c.y/world.H*208,c.team===1?3:1.6,0,Math.PI*2);mini.fill()}mini.strokeStyle="#b8d2ba88";mini.strokeRect((cam.x-view.w/zoom/2)/world.W*300,(cam.y-view.h/zoom/2)/world.H*208,view.w/zoom/world.W*300,view.h/zoom/world.H*208)}
+// Only mutate readouts when their displayed value changes. The minimap still
+// refreshes at the existing HUD cadence; control state and accessibility stay live.
+const hudWidths=new Map();
+function hudProperty(id,key,value){const el=$(id);if(el[key]!==value)el[key]=value}
+function hudAttribute(id,key,value){const el=$(id);if(el.getAttribute(key)!==value)el.setAttribute(key,value)}
+function hudWidth(id,value){const el=$(id),next=value+"%";const previous=hudWidths.get(el);if(!previous||previous.requested!==next||previous.actual!==el.style.width){el.style.width=next;hudWidths.set(el,{requested:next,actual:el.style.width})}}
+function hudClass(id,key,value){const el=$(id);if(el.classList.contains(key)!==value)el.classList.toggle(key,value)}
+function updatePhenotype(c,group){
+ if(group){
+  const counts=new Map(),supports=new Map();for(const member of world.ownMembers()){const p=specialization(member);counts.set(p.name,(counts.get(p.name)||0)+1);for(const q of p.secondary)supports.set(q.name,(supports.get(q.name)||0)+1)}
+  const ordered=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru')),shown=ordered.slice(0,2),others=ordered.slice(2).reduce((v,p)=>v+p[1],0);
+  hudProperty('phenotypeLabel','textContent','Пути');hudProperty('phenotype','textContent',shown.map(([name,count])=>name+' ×'+count).join(' · ')+(others?' +'+others:''));
+  hudProperty('phenotype','title',ordered.map(([name,count])=>name+': '+count).join(' · ')+(supports.size?' | Дополнительные стратегии: '+[...supports].map(([name,count])=>name+': '+count).join(' · '):''));
+ }else{
+  const p=specialization(c);hudProperty('phenotypeLabel','textContent','Путь');hudProperty('phenotype','textContent',p.name+(p.secondary.length?' · '+p.secondary[0].name:''));
+  hudProperty('phenotype','title',p.hint+(p.secondary.length?' Дополнительно: '+p.secondary.map(q=>q.hint).join(' '):'')+' Пищевые структуры конкурируют за общий ресурс развития ('+Math.round(DIET_BUDGET*100)+'% суммарно).');
+ }
+}
+function updateHUD(){
+ const c=core(),group=world.collective.active?world.colonyStatus():null,stage=group?.highest??c?.stage??0,enabled=stage>=1&&!!c;for(const id of signalIds.slice(2,5))hudProperty(id,"hidden",!enabled);hudProperty("pulse","hidden",!world.canPulse());if((!enabled&&mode>=2)||(mode===5&&!world.canPulse()))select(0);
+ hudProperty("state","textContent",group?(group.supercolony?"Сверхколония":"Колония"):stageNames[stage]);hudProperty("inspect","hidden",!enabled||!!group);hudAttribute("inspect","aria-pressed",String(enabled&&!group&&tissueView));
+ const colonyAvailable=world.canEnterCollective();hudProperty("collective","hidden",!colonyAvailable);hudProperty("collective","disabled",!playing||paused||dead);hudProperty("split","hidden",!!group);hudProperty("fusion","hidden",!!group);hudProperty("colonyGoal","hidden",!group&&!enabled);hudProperty("scaleLabel","textContent",group?"Популяция":"Уровень");
+ hudProperty("controls","innerHTML",group?"ЛКМ / ПКМ / карта – метка<br>WASD – камера · X – удалить метки":"ЛКМ / WASD – движение<br>ПКМ / карта – сигнал");
+ hudProperty("split","disabled",!playing||paused||dead||!world.canSplit(c));hudProperty("fusion","disabled",!fusionPair());
+ hudProperty("mini","hidden",false);
+ const mass=group?.mass??c?.m??0,energy=group?.energy??c?.energy??0,energyPercent=Math.round(Math.min(100,energy/Math.max(1,mass*2.7)*100));
+ hudProperty("mass","textContent",mass.toFixed(1));hudProperty("energy","textContent",energy.toFixed(0));hudProperty("count","textContent",String(group?group.count:stage+1));hudWidth("energybar",energyPercent);hudProperty("energyPercent","textContent",energyPercent+"%");hudAttribute("energyTrack","aria-valuenow",String(energyPercent));hudClass("energyTrack","low",energyPercent<25);
+ const threshold=STAGES[stage].evolve,rules=world.COLONY_RULES,progress=group?(group.supercolony?100:Math.round(40*Math.min(1,group.count/rules.minMembers)+(group.ready?30+30*Math.min(1,group.stable/rules.hold):0))):threshold===null?100:Math.min(100,Math.round(mass/threshold*100));
+ hudWidth("growthbar",progress);hudProperty("growthPercent","textContent",group?(group.supercolony?"MAX":group.ready?Math.floor(group.stable)+"/"+rules.hold+"с":group.count+"/"+rules.minMembers):threshold===null?"MAX":progress+"%");hudAttribute("growthTrack","aria-valuenow",String(progress));hudAttribute("growthTrack","aria-label",group?"Формирование сверхколонии":"Прогресс эволюции");hudProperty("growthTrack","title",group?"Сверхколония: 6 организмов, две жизнеспособные группы по 2+, разделённые на 600, устойчивость 30 секунд":threshold===null?"Высшая стадия":"Следующая стадия: "+threshold+" биомассы и 3 секунды с запасом энергии");
+ const goal=group?(group.supercolony?"Сверхколония · устойчивых групп: "+group.viableGroups:group.count<rules.minMembers?"Размножение: "+group.count+"/"+rules.minMembers+" · метки роста действуют до удаления":group.ready?"Удерживайте группы: "+Math.floor(group.stable)+"/"+rules.hold+" с":"Групп: "+group.viableGroups+"/2 · расстояние "+Math.round(group.separation)+"/"+rules.separation+" · разделите популяцию метками"):enabled?(colonyAvailable?"Переход необратим: только сигналы. Можно сначала развить тело.":world.canSplit(c)?"Создайте потомство (Q), затем перейдите к колонии":"Для колонии: "+Math.min(STAGES[stage].reproduce,Math.floor(mass))+"/"+STAGES[stage].reproduce+" биомассы и запас энергии"):"";
+ hudProperty("colonyGoal","textContent",goal);hudProperty("colonyGoal","title",group?"Группа жизнеспособна, если в ней не менее двух организмов и энергия ≥ 85% биомассы. Для расселения используйте притяжение и отталкивание. Метки действуют до удаления.":"Колония состоит из самостоятельных потомков. Размножение требует достаточной биомассы, энергии и завершения восстановления.");
+ hudProperty("tissueHint","textContent",group?"":threshold===null?"Высшая стадия":mass>=threshold&&energy<mass*1.1?"Нужно больше энергии для эволюции":mass>=threshold?"Эволюция: "+Math.min(3,c.evolutionTime).toFixed(1)+" / 3 с":"До эволюции: "+Math.max(0,threshold-mass).toFixed(0)+" биомассы");
+ updatePhenotype(c,group);
+ hudProperty("network","hidden",!group);if(group){const n=world.coordinationStatus(),labels={central:"Нервный центр",distributed:"Распределённая сеть",decentralized:"Независимые организмы"},mix=Object.entries(n.counts).filter(([k,v])=>v>0).map(([k,v])=>labels[k]+": "+v).join(" · ");hudProperty("network","textContent",labels[n.mode]+" · связей "+n.links.length);hudProperty("network","title",mix+" | Близкие организмы обмениваются сигналами и резервами. Импульсы зрелого тела развивают нервный центр. Обмен: "+n.shared.toFixed(1)+" энергии; затраты: "+n.spent.toFixed(1));}
+ for(let i=0;i<7;i++){const v=group?group.traits[i]:c?(i<3?c.traits[i]:c.niche[i-3]):0;hudWidth("trait"+i,v*100);hudProperty("value"+i,"textContent",Math.round(v*100)+"%")}
+ const illumination=group?(group.mass?world.ownMembers().reduce((v,p)=>v+world.illumination(p)*p.m,0)/group.mass:0):c?world.illumination(c):0;hudWidth("lightbar",illumination*100);hudProperty("lightValue","textContent",Math.round(illumination*100)+"%");hudClass("lightValue","low-light",illumination<.15);
+ mini.fillStyle="#0a2220";mini.fillRect(0,0,300,208);for(const l of world.lights){mini.fillStyle="#42633a55";mini.beginPath();mini.ellipse(l.x/world.W*300,l.y/world.H*208,l.r/world.W*300,l.r/world.H*208,0,0,Math.PI*2);mini.fill()}
+ if(group)for(const g of group.groups){if(g.count<2)continue;mini.beginPath();mini.ellipse(g.x/world.W*300,g.y/world.H*208,Math.max(4,(g.radius+20)/world.W*300),Math.max(4,(g.radius+20)/world.H*208),0,0,Math.PI*2);mini.fillStyle=g.viable?"#a5d7a41c":"#e79a7617";mini.fill();mini.strokeStyle=g.viable?"#a5d7a4aa":"#e79a7688";mini.lineWidth=1;mini.stroke()}
+ for(const p of world.organisms){mini.fillStyle=p.id===c?.id&&!group?"#e2ffcf":p.team===1?"#9acfa1":mixedColor(p.traits);mini.beginPath();mini.arc(p.x/world.W*300,p.y/world.H*208,p.id===c?.id?3.5:1.4+p.stage*.45,0,Math.PI*2);mini.fill()}
+ for(const s of world.signals){mini.strokeStyle=rgba(signalColors[s.type],.85);mini.lineWidth=1.5;mini.beginPath();mini.arc(s.x/world.W*300,s.y/world.H*208,4,0,Math.PI*2);mini.stroke()}
+ const lastSignal=world.signals.at(-1);if(lastSignal){mini.strokeStyle=rgba(signalColors[lastSignal.type],.35);mini.lineWidth=1;mini.setLineDash([4,3]);mini.beginPath();mini.ellipse(lastSignal.x/world.W*300,lastSignal.y/world.H*208,lastSignal.radius/world.W*300,lastSignal.radius/world.H*208,0,0,Math.PI*2);mini.stroke();mini.setLineDash([])}
+ // On a narrow display the readouts occupy the bottom of the scene. The
+ // camera follows the free playfield rather than placing the body under them.
+ if(playing&&view.w<=560){const top=68,bottom=Math.max(top+80,Math.min(view.h,document.querySelector(".stats").getBoundingClientRect().top-12));focusArea={height:bottom-top,y:(top+bottom)/2}}else focusArea={height:view.h,y:view.h/2};
+ mini.lineWidth=1;mini.strokeStyle="#b8d2ba88";mini.strokeRect((cam.x-view.w/zoom/2)/world.W*300,(cam.y-view.h/zoom/2)/world.H*208,view.w/zoom/world.W*300,view.h/zoom/world.H*208);
+}
 let lastDraw=null,lastHUD=null;
-function needsRender(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,world.signals.length,view];if(lastDraw&&next.every((v,i)=>v===lastDraw[i]))return false;lastDraw=next;return true}
-function needsHUD(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,mode,world.signals.length,view];if(lastHUD&&next.every((v,i)=>v===lastHUD[i]))return false;lastHUD=next;return true}
-function frame(now){let dt=Math.min(.1,(now-(last||now))/1000);last=now;if(!paused&&!dead){acc+=dt;while(acc>=1/60){world.step(1/60,playing?input():{});acc-=1/60}let c=core();if(c){let o=own(),target=o.reduce((s,p)=>({x:s.x+p.x/o.length,y:s.y+p.y/o.length}),{x:0,y:0});let k=1-Math.exp(-dt*3);cam.x+=(target.x-(playing?0:view.w*.23/zoom)-cam.x)*k;cam.y+=(target.y-cam.y)*k;if(autoZoom){let extentX=Math.max(...o.map(p=>Math.abs(p.x-target.x)+world.r(p))),extentY=Math.max(...o.map(p=>Math.abs(p.y-target.y)+world.r(p)));let desired=playing?Math.max(.22,Math.min(2.1,view.w*.32/Math.max(1,extentX),view.h*.29/Math.max(1,extentY))):3.2;zoom+=(desired-zoom)*(1-Math.exp(-dt*1.5))}}else if(playing){dead=true;$("menuTitle").textContent="Колония погибла";$("start").textContent="Начать заново";$("menu").hidden=false}}if(needsRender())render(world.time);if(now-uiTime>100){if(needsHUD())updateHUD();uiTime=now}if(now>toastUntil)$("message").classList.remove("show");requestAnimationFrame(frame)}requestAnimationFrame(frame);
+function needsRender(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,world.signals.length,world.coordination.impulses,view];if(lastDraw&&next.every((v,i)=>v===lastDraw[i]))return false;lastDraw=next;return true}
+function needsHUD(){const next=[world,world.time,cam.x,cam.y,zoom,tissueView,mode,world.signals.length,view,playing,paused,dead];if(lastHUD&&next.every((v,i)=>v===lastHUD[i]))return false;lastHUD=next;return true}
+function advance(dt,command){const stage=core()?.stage,established=world.collective.supercolony;world.step(dt,command);const c=core();if(playing&&c&&!world.collective.active&&c.stage!==stage){toast("Эволюция · "+stageNames[c.stage],2600);updateHUD()}if(playing&&!established&&world.collective.supercolony){if(!completed)showOutcome(true);else{toast("Сверхколония восстановлена",4200);updateHUD()}}}
+function updateCamera(dt,c){
+ const k=1-Math.exp(-dt*3),zoomK=1-Math.exp(-dt*1.5),mobile=playing&&view.w<=560,area=mobile?focusArea:{height:view.h,y:view.h/2};
+ if(world.collective.active){
+  const members=world.ownMembers(),dx=Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),dy=Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"));
+  if(dx||dy){autoZoom=false;const speed=480*dt/zoom/Math.max(1,Math.hypot(dx,dy));cam.x=Math.max(0,Math.min(world.W,cam.x+dx*speed));cam.y=Math.max(0,Math.min(world.H,cam.y+dy*speed));return}
+  if(!autoZoom||!members.length)return;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of members){const radius=world.r(p)*1.5+50;minX=Math.min(minX,p.x-radius);maxX=Math.max(maxX,p.x+radius);minY=Math.min(minY,p.y-radius);maxY=Math.max(maxY,p.y+radius)}
+  const desired=Math.max(mobile?.10:.22,Math.min(1.35,view.w*.75/(maxX-minX),area.height*(mobile?.88:.63)/(maxY-minY)));
+  zoom+=(desired-zoom)*zoomK;const targetX=(minX+maxX)/2,targetY=(minY+maxY)/2+(view.h/2-area.y)/zoom;
+  cam.x+=(targetX-cam.x)*k;cam.y+=(targetY-cam.y)*k;
+ }else{
+  if(autoZoom){const radius=world.r(c)*(c.stage?1.5:1.1),desired=playing?Math.max(.22,Math.min(2.1,view.w*.15/radius,area.height*(mobile?.28:.18)/radius)):2.8;zoom+=(desired-zoom)*zoomK}
+  const targetX=c.x-(playing?0:view.w*.23/zoom),targetY=c.y+(view.h/2-area.y)/zoom;cam.x+=(targetX-cam.x)*k;cam.y+=(targetY-cam.y)*k;
+ }
+}
+function frame(now){
+ const dt=Math.min(.1,(now-(last||now))/1000);last=now;
+ if(!paused&&!dead){acc+=dt;while(acc>=1/60&&!paused&&!dead){advance(1/60,playing?input():{manualIdle:true});acc=Math.max(0,acc-1/60)}const c=core();
+  if(c)updateCamera(dt,c);
+  else if(playing){showOutcome(false)}}
+ if(needsRender())render(world.time);if(now-uiTime>100){if(needsHUD())updateHUD();uiTime=now}if(now>toastUntil)$("message").classList.remove("show");requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
 </script></body></html>

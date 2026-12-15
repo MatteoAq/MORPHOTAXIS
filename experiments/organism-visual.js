@@ -44,6 +44,14 @@ function paintOrganism(b,c,r,v,n,shape,detail,own,inspect,z,t){
    const strength=f[i],sign=i%2?1:-1,x=i<2?-.37:.37,y=sign*(.30+.055*photo),size=.14+.16*strength;
    ell(x,y,size+.08,.065+.08*strength,sign*.35);b.fillStyle=rgba(['#93d28d','#84c9d7','#e7a17b','#ded394'][i],(inspect?.55:.18)+.30*strength);b.fill();b.strokeStyle=rgba(['#c8f4a8','#a7dced','#f6be9e','#f2e7ac'][i],(inspect?.60:.15)+strength*.25);b.lineWidth=r*.013;b.stroke();
   }
+  // Electrical adaptation changes actual anatomy, not just the external HUD.
+  if(stage>=2&&c.neural>.12){
+   const strength=Math.min(1,c.neural);b.lineCap='round';b.lineJoin='round';
+   b.strokeStyle=rgba('#9de5ec',.24+.60*strength);b.lineWidth=r*(.022+.018*strength);
+   b.beginPath();b.moveTo(-r*.64,0);b.bezierCurveTo(-r*.18,r*.11,r*.12,-r*.10,r*.57,0);b.stroke();
+   b.lineWidth=r*.014;for(const sign of [-1,1]){b.beginPath();b.moveTo(r*.12,0);b.quadraticCurveTo(r*.24,sign*r*.15,r*.42,sign*r*.29);b.moveTo(-r*.22,0);b.quadraticCurveTo(-r*.38,sign*r*.13,-r*.51,sign*r*.26);b.stroke()}
+   ell(.12,0,.055+.06*strength,.07+.05*strength);b.fillStyle=rgba('#d2f9f5',.34+.45*strength);b.fill();
+  }
   if(stage===3){
    // A bounded differentiated sensory structure and a polarized feeding cavity.
    ell(.59,0,.13+.06*hunt,.15,0);b.fillStyle=color(15,.8);b.fill();b.strokeStyle=color(77,.53);b.lineWidth=r*.02;b.stroke();
@@ -58,7 +66,7 @@ function visualOrganism(c,t){
  if(organismArtWorld!==world){organismArtWorld=world;organismArt.clear();organismArtPixels=0;organismArtSweep=-Infinity}
  if(t-organismArtSweep>1){organismArtSweep=t;for(const [id,q] of organismArt)if(t-q.seen>1.5){organismArtPixels-=q.size*q.size;organismArt.delete(id)}}
  if(c.stage===0){visualCell(c,t);return}
- const r=world.r(c),v=c.traits,n=c.niche,own=!world.collective?.active&&c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,own,visualDensity);let shape;
+ const r=world.r(c),v=c.traits,n=c.niche,own=!world.collective?.active&&c.id===world.player()?.id,scale=r*zoom,morph=smoothMorph(c,t),detail=visualDetail(scale,c.team===1,visualDensity);let shape;
  // A cache hit needs only its image transform. Calculate the exact contour
  // on demand for direct painting, cache refresh, inspection or live damage.
  const geometry=()=>shape||(shape=organismShape(c,morph.v,morph.n));
@@ -68,11 +76,11 @@ function visualOrganism(c,t){
  let art=organismArt.get(c.id);const budget=10000000;
  if(own||size>768||organismArtPixels-(art?art.size*art.size:0)+size*size>budget){paintOrganism(ctx,c,r,morph.v,morph.n,geometry(),detail,own,inspect,zoom,t)}
  else{
-  const changed=!art||art.stage!==c.stage||art.size!==size||Math.abs(art.px-px)>.0001||Math.abs(art.r-r)*zoom>.9||Math.abs(art.detail-detail)>.08||morph.v.some((v,i)=>Math.abs(v-art.v[i])>.035)||morph.n.some((v,i)=>Math.abs(v-art.n[i])>.07)||c.tissue.some((v,i)=>Math.abs(v-art.functions[i])>.075)||t>=art.due;
+  const changed=!art||art.stage!==c.stage||art.size!==size||Math.abs(art.px-px)>.0001||Math.abs(art.r-r)*zoom>.9||Math.abs(art.detail-detail)>.08||morph.v.some((v,i)=>Math.abs(v-art.v[i])>.035)||morph.n.some((v,i)=>Math.abs(v-art.n[i])>.07)||c.tissue.some((v,i)=>Math.abs(v-art.functions[i])>.075)||Math.abs(c.neural-(art.neural||0))>.04||t>=art.due;
   if(changed){const fresh=!art;if(fresh){const canvas=document.createElement('canvas');art={canvas,bc:canvas.getContext('2d')};organismArt.set(c.id,art)}
    if(art.size!==size){organismArtPixels+=size*size-(art.size||0)**2;art.canvas.width=art.canvas.height=size}
    const bc=art.bc;bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,size,size);bc.setTransform(px,0,0,px,size/2,size/2);paintOrganism(bc,c,r,morph.v,morph.n,geometry(),detail,false,false,zoom,t);
-   Object.assign(art,{size,px,r,detail,stage:c.stage,v:morph.v.slice(),n:morph.n.slice(),functions:c.tissue.slice(),due:t+(fresh?.22+.45*(c.id%23)/23:.62)})
+   Object.assign(art,{size,px,r,detail,stage:c.stage,v:morph.v.slice(),n:morph.n.slice(),functions:c.tissue.slice(),neural:c.neural,due:t+(fresh?.22+.45*(c.id%23)/23:.62)})
   }
   art.seen=t;const d=art.size/art.px;ctx.drawImage(art.canvas,-d/2,-d/2,d,d);
  }

@@ -220,6 +220,40 @@ for(const seed of [42,43,69]){
  assert.ok(w.stats.autoBirths>0);assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
  console.log('PASS natural cell-to-supercolony gameplay',JSON.stringify({seed,enteredAt,establishedAt:w.collective.establishedAt,status,stats:w.stats}));
 }
+// A food signal must improve a concrete decision, not just accelerate the
+// existing nearest-food response. Identical low-reserve mineral specialists
+// face one nearby mineral and a more energy-rich organic patch.
+{
+ function feedingScenario(marked){
+  const w=createOrganismWorld(5,{empty:true,renew:false}),p=w.spawn(1300,600,1,65,[.10,.10,.7],30,1);
+  w.spawn(2100,1400,1,65,[.1,.1,.7],100,1);assert.ok(w.enterCollective());
+  w.food.push({type:2,mass:1,x:1400,y:600,phase:0},{type:1,mass:12,x:1150,y:600,phase:0});
+  if(marked)assert.ok(w.mark(1300,600,2));const initial=w.totals();
+  for(let i=0;i<240;i++)w.step(1/60,{});
+  balance(w,initial);return {energy:p.energy,intake:p.intake.slice(),mass:p.m};
+ }
+ const plain=feedingScenario(false),fed=feedingScenario(true);
+ assert.equal(plain.intake[2],1);assert.equal(plain.intake[1],0);assert.equal(fed.intake[1],12);
+ assert.ok(fed.energy>plain.energy*2&&fed.mass>plain.mass);
+ console.log('PASS feeding pheromone changes actual resource choices',JSON.stringify({plain,fed}));
+}
+// Editing a persistent territory retains its identity, type, range and
+// all other fields. Stale or foreign markers cannot mutate the world.
+{
+ const w=createOrganismWorld(5,{empty:true,renew:false});
+ w.spawn(1300,600,1,65,[.1,.1,.7],30,1);w.spawn(2100,1400,1,65,[.1,.1,.7],100,1);
+ assert.ok(w.mark(1300,600,0));const transient=w.signals[0];assert.equal(w.moveMarker(transient,0,0),false);
+ assert.ok(w.enterCollective());assert.equal(w.moveMarker(transient,0,0),false);
+ for(let i=0;i<8;i++)assert.ok(w.mark(300+i*100,300,i%5));
+ const before=w.signals.slice(),marker=before[2],old={...marker};
+ assert.equal(w.signals.length,8);assert.ok(w.moveMarker(marker,-100,99999));
+ assert.equal(w.signals.length,8);assert.deepEqual(w.signals,before);
+ assert.equal(marker.x,0);assert.equal(marker.y,w.H);assert.equal(marker.radius,old.radius);assert.equal(marker.type,old.type);assert.equal(marker.life,old.life);
+ assert.equal(w.moveMarker(marker,NaN,0),false);assert.equal(w.moveMarker({...marker},100,100),false);
+ assert.ok(w.removeMarker(marker));assert.deepEqual(w.signals,before.filter(p=>p!==marker));
+ assert.equal(w.moveMarker(marker,100,100),false);assert.equal(w.removeMarker(marker),false);
+ console.log('PASS individual marker relocation and removal without territory loss');
+}
 // Actual neighboring bodies learn to communicate. A mature nerve centre
 // requires electrical activity; isolated territories do not receive pulses.
 {

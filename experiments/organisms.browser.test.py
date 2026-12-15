@@ -46,6 +46,22 @@ with sync_playwright() as pw:
         assert pg.locator('#count').inner_text()=='1'
         assert pg.locator('#feed').is_hidden()
         assert pg.locator('#inspect').is_hidden()
+        # Read-only observation is discoverable before the first evolution.
+        pg.click('#observe')
+        assert pg.locator('#observation').is_visible() and pg.evaluate('paused')
+        assert pg.locator('#obsTraits li').count()==7
+        assert 'Потомство: ещё' in pg.locator('#obsReproduction').inner_text()
+        assert '55' in pg.locator('#obsEvolution').inner_text()
+        pg.evaluate('observer.scrollTop=observer.scrollHeight')
+        close_box=pg.locator('#obsClose').bounding_box()
+        assert close_box['y']>=0 and close_box['y']+close_box['height']<=height,close_box
+        pg.keyboard.press('Escape')
+        pg.wait_for_function('!observer.open&&!paused',polling=50)
+        pg.click('#pause')
+        pg.click('#observe')
+        pg.click('#obsClose')
+        pg.wait_for_function('!observer.open&&paused',polling=50)
+        pg.click('#pause')
         assert pg.evaluate('world.totals().stages.every(n=>n>0)')
         pg.keyboard.down('d')
         assert pg.evaluate('input().target.x>core().x')
@@ -167,6 +183,35 @@ with sync_playwright() as pw:
         assert pg.locator('#split').is_hidden() and pg.locator('#fusion').is_hidden()
         assert pg.locator('#inspect').is_hidden() and pg.locator('#collective').is_hidden()
         assert pg.locator('#colonyGoal').is_visible()
+        # Inspect actual descendants and locate them without issuing orders.
+        pg.click('#observe')
+        assert pg.locator('#obsMember option').count()==2
+        assert 'Живых: 2' in pg.locator('#obsCensus').inner_text()
+        pg.locator('#obsMember').select_option(index=1)
+        assert 'Хищник' in pg.locator('#obsPath').inner_text()
+        if width in (1440,390,320):
+            pg.screenshot(path=str(args.output/f'observation-{width}.png'))
+        pg.click('#obsLocate')
+        pg.wait_for_function('!observer.open&&!paused&&observedId===world.ownMembers()[1].id&&!autoZoom',polling=50)
+        pg.click('#observe')
+        pg.click('#obsAll')
+        pg.wait_for_function('!observer.open&&!paused&&autoZoom&&observedId===null',polling=50)
+        if width<=500:
+            touch=pg.context.new_cdp_session(pg)
+            pg.evaluate('cam={x:world.W/2,y:world.H/2};zoom=.53;world.signals.splice(0)')
+            x,y=width*.45,150
+            cx=pg.evaluate('cam.x')
+            touch.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+            touch.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x+40,'y':y}]})
+            touch.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            assert pg.evaluate('world.signals.length===0&&!autoZoom')
+            assert pg.evaluate('cam.x')<cx-10
+            pg.touchscreen.tap(x,y)
+            assert pg.evaluate('world.signals.length===1')
+            assert 'в зоне' in pg.locator('#message').inner_text()
+            pg.click('#clear')
+            touch.detach()
+        pg.evaluate('cam={x:core().x,y:core().y};zoom=.53;autoZoom=true;updateHUD()')
         pg.keyboard.down('d')
         assert pg.evaluate('Object.keys(input()).length===0')
         pg.keyboard.up('d')
@@ -270,6 +315,7 @@ with sync_playwright() as pw:
         assert pg.locator('#menuTitle').inner_text()=='Колония погибла'
         pg.click('#start')
         assert pg.evaluate('!completed&&!paused&&!dead&&core().stage===0')
+        assert pg.locator('#message').inner_text()=='' and not pg.evaluate("$('message').classList.contains('show')")
         assert pg.locator('#menu').is_hidden()
         print('PASS session result, continued life, extinction and restart',width,height,flush=True)
         assert not errors,errors

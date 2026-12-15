@@ -234,6 +234,40 @@ with sync_playwright() as pw:
         pg.click('#pause')
         pg.click('#restart')
         assert pg.evaluate('playing&&!paused&&core().stage===0')
+        # Earn a result via the actual 30-second territorial hold. The
+        # fixture pins bodies only to isolate the session state machine.
+        pg.evaluate("""()=>{
+          world=createOrganismWorld(8,{empty:true,renew:false});lightLayer.clear();
+          const positions=[400,480,560,1800,1880,1960],group=positions.map(x=>world.spawn(x,900,1,80,[.7,.1,.1],180,1));
+          world.enterCollective();cam={x:1200,y:900};zoom=.53;
+          for(let i=0;i<60*31&&!completed;i++){for(let j=0;j<group.length;j++){group[j].x=positions[j];group[j].y=900;group[j].vx=group[j].vy=0}advance(1/60,{})}
+          render(world.time);updateHUD();
+        }""")
+        assert pg.locator('#menu').is_visible() and pg.locator('#continue').is_visible()
+        assert pg.locator('#menuTitle').inner_text()=='Сверхколония сформирована'
+        assert pg.evaluate('completed&&paused&&!dead&&world.collective.supercolony')
+        assert pg.locator('#resultLiving').inner_text()=='6'
+        finish_time=pg.evaluate('world.time')
+        pg.keyboard.press('Escape')
+        pg.evaluate('frame(10000)')
+        assert pg.evaluate('paused&&world.time')==finish_time
+        for id in ['menuTitle','outcomeCopy','outcomeSummary','start','continue']:
+            box=pg.locator('#'+id).bounding_box()
+            assert box['x']>=-1 and box['y']>=-1 and box['x']+box['width']<=width+1 and box['y']+box['height']<=height+1,(width,id,box)
+        if width in (1440,390,320):
+            pg.screenshot(path=str(args.output/f'outcome-{width}.png'))
+        pg.click('#continue')
+        assert pg.locator('#menu').is_hidden() and pg.evaluate('completed&&!paused&&!dead')
+        # Restoration after the first result must not interrupt free play again.
+        pg.evaluate('world.collective.supercolony=false;world.collective.stable=30;advance(.05,{});render(world.time);updateHUD()')
+        assert pg.locator('#menu').is_hidden()
+        pg.evaluate('world.organisms.forEach(c=>c.m=3);acc=1/60;frame(10020)')
+        assert pg.locator('#menu').is_visible() and pg.locator('#continue').is_hidden()
+        assert pg.locator('#menuTitle').inner_text()=='Колония погибла'
+        pg.click('#start')
+        assert pg.evaluate('!completed&&!paused&&!dead&&core().stage===0')
+        assert pg.locator('#menu').is_hidden()
+        print('PASS session result, continued life, extinction and restart',width,height,flush=True)
         assert not errors,errors
         print('PASS organism HUD',width,height,flush=True)
         pg.close()
@@ -344,5 +378,12 @@ with sync_playwright() as pw:
     assert max(abs(outcome['massError']),abs(outcome['energyError']))<1e-5 and not errors,outcome
     assert pg.locator('#state').inner_text()=='Сверхколония'
     assert pg.locator('#count').inner_text()==str(outcome['status']['count'])
+    assert pg.locator('#menuTitle').inner_text()=='Сверхколония сформирована'
+    assert pg.locator('#resultLiving').inner_text()==str(outcome['status']['count'])
+    assert pg.locator('#resultBirths').inner_text()==str(outcome['stats']['divisions'])
+    assert pg.evaluate('completed&&paused&&!dead')
+    pg.screenshot(path=str(args.output/'natural-victory.png'))
+    pg.click('#continue')
+    assert pg.locator('#menu').is_hidden() and pg.evaluate('completed&&!paused&&!dead')
     print('PASS natural cell-to-supercolony browser gameplay',flush=True)
     pg.close();browser.close()

@@ -355,6 +355,44 @@ with sync_playwright() as pw:
         pg.wait_for_function('!observer.open&&!paused',polling=50)
         assert not errors,errors
         print('PASS resource pressure feedback',width,height,flush=True)
+        # Real toolbar/scene/minimap controls must allow changing one territory
+        # without destroying the other ecological decisions.
+        pg.evaluate("""()=>{
+          world=createOrganismWorld(5,{empty:true,renew:false});lightLayer.clear();
+          world.spawn(1300,600,1,65,[.10,.10,.7],30,1);
+          world.spawn(1450,600,1,125,[.1,.1,.7],160,1);
+          world.spawn(2200,1400,1,65,[.1,.1,.7],100,1);
+          world.enterCollective();world.mark(1300,600,2);world.mark(1350,600,4);world.mark(2200,1400,0);
+          world.step(1/60,{});cam={x:1300,y:600};zoom=.53;updateHUD();render(world.time);
+          window.markerBefore=world.signals.slice();
+        }""")
+        assert 'метки 3/8' in pg.locator('#network').inner_text()
+        pg.click('#network')
+        assert pg.locator('#obsMarkerCount').inner_text()=='3/8'
+        assert 'мало энергии: 1' in pg.locator('.marker-row').first.inner_text()
+        if width in (1440,390,320):
+            pg.screenshot(path=str(args.output/f'markers-{width}.png'))
+        pg.get_by_role('button',name='Убрать метку 2',exact=True).click()
+        assert pg.locator('#obsMarkerCount').inner_text()=='2/8'
+        assert pg.evaluate('world.signals.length===2&&world.signals[0]===markerBefore[0]&&world.signals[1]===markerBefore[2]')
+        pg.get_by_role('button',name='Перенести метку 1',exact=True).click()
+        pg.wait_for_function('!observer.open&&!paused&&movingMarker===markerBefore[0]',polling=50)
+        assert 'Перенос' in pg.locator('#network').inner_text()
+        mini=pg.locator('#mini').bounding_box()
+        pg.mouse.click(mini['x']+mini['width']*.75,mini['y']+mini['height']*.75)
+        assert pg.evaluate('world.signals.length===2&&world.signals[0]===markerBefore[0]&&Math.abs(world.signals[0].x-world.W*.75)<20&&movingMarker===null')
+        pg.click('#network')
+        pg.get_by_role('button',name='Перенести метку 2',exact=True).click()
+        pg.wait_for_function('!observer.open&&!paused&&movingMarker===markerBefore[2]',polling=50)
+        pg.keyboard.press('Escape')
+        assert pg.evaluate('!paused&&movingMarker===null&&world.signals.length===2')
+        pg.click('#network')
+        pg.get_by_role('button',name='Перенести метку 1',exact=True).click()
+        pg.wait_for_function('!observer.open&&!paused&&movingMarker===markerBefore[0]',polling=50)
+        pg.click('#feed')
+        assert pg.evaluate('movingMarker===null&&world.signals.length===2')
+        assert not errors,errors
+        print('PASS individual marker editing',width,height,flush=True)
         print('PASS organism HUD',width,height,flush=True)
         pg.close()
 

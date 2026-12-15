@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createOrganismWorld,STAGES,DIET_BUDGET,specialization}=require('./organism-world.js');
-const {createColonyPilot}=require('./colony-replay.js');
+const {createColonyPilot,createMatureColonyPilot}=require('./colony-replay.js');
 const EPS=1e-7;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
 function balance(w,start){
@@ -211,4 +211,19 @@ for(const seed of [42,43,69]){
  assert.ok(w.ownMembers().every(p=>p.relay.length===3&&p.networkExperience>=0&&p.networkExperience<=1));
  console.log('PASS local collective communication, energy sharing, paid pulse propagation and hub loss',JSON.stringify(n));
 }
+// Six complete, natural sessions. Both coordination routes must survive
+// a further 30 seconds after the ordinary 30-second territorial objective.
+for(const strategy of ['central','distributed'])for(const seed of [42,43,69]){
+ const w=createOrganismWorld(seed),start=w.totals(),pilot=createMatureColonyPilot(w,{},strategy);
+ for(let i=0;i<60*900&&pilot.step();i++){}
+ const result=pilot.report();
+ console.log('MATURE_COLONY_STRATEGY',JSON.stringify({seed,time:w.time,...result}));
+ assert.ok(result.status.supercolony&&result.status.ready&&result.held>=30&&result.status.count>=6,JSON.stringify({seed,time:w.time,...result}));
+ assert.ok(result.everDistributed&&result.enteredAt!==null&&w.stats.autoBirths>0);
+ if(strategy==='central')assert.ok(result.hubAt!==null&&result.everCentral&&result.network.counts.central>0&&result.network.impulses>0&&result.network.spent>0);
+ else assert.ok(!result.everCentral&&result.network.counts.distributed>0&&result.network.impulses===0);
+ for(const member of w.organisms)boundedDiet(member);
+ assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
+}
+console.log('PASS six natural sustained colony strategies across three worlds');
 console.log('PASS individual evolution, independent reproduction, inherited functions, resource accounting and mixed-stage ecology');

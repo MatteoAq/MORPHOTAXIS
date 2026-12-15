@@ -739,6 +739,10 @@ const lightLayer=(()=>{
  return {render,stats,clear(){stamp=null;image=null}};
 })();
 
+// Reuse five procedural radial fields. The gradient is smooth and faint;
+ // its small texture avoids rasterizing thousands of screen pixels each frame.
+ // The exact world-space radius, fading, draw order and animated rings remain.
+const signalGlows=new Map();function signalGlow(type){let img=signalGlows.get(type);if(img)return img;img=document.createElement('canvas');img.width=img.height=256;const b=img.getContext('2d'),r=256/2,g=b.createRadialGradient(r,r,0,r,r,r);g.addColorStop(0,rgba(signalColors[type],.13));g.addColorStop(1,rgba(signalColors[type],0));b.fillStyle=g;b.fillRect(0,0,256,256);signalGlows.set(type,img);return img;}
 function render(t){
  ctx.setTransform(view.dpr,0,0,view.dpr,0,0);ctx.clearRect(0,0,view.w,view.h);
  // Separate slow water/illumination from the native-resolution moving organisms.
@@ -748,7 +752,7 @@ function render(t){
  ctx.strokeStyle="#315b4b";ctx.lineWidth=1/zoom;ctx.strokeRect(0,0,world.W,world.H);
  const visible=(c,pad=12)=>Math.abs(c.x-cam.x)<=view.w/zoom/2+pad&&Math.abs(c.y-cam.y)<=view.h/zoom/2+pad;
  visualFood(t,c=>visible(c,12));
- for(let s of world.signals){let col=signalColors[s.type],radius=s.radius||650;if(Math.abs(s.x-cam.x)>view.w/zoom/2+radius+45/zoom||Math.abs(s.y-cam.y)>view.h/zoom/2+radius+45/zoom)continue;let g=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,radius);g.addColorStop(0,rgba(col,s.life/18*.13));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.fillRect(s.x-radius,s.y-radius,radius*2,radius*2);ctx.strokeStyle=rgba(col,s.life/18*.65);ctx.lineWidth=1.2/zoom;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(s.x,s.y,12+i*9+(t*9)%9,0,Math.PI*2);ctx.stroke()}{ctx.strokeStyle=rgba(col,s.life/18*.32);ctx.setLineDash([4/zoom,8/zoom]);ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}ctx.fillStyle=col;ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);ctx.fill()}
+ for(let s of world.signals){let col=signalColors[s.type],radius=s.radius||650;if(Math.abs(s.x-cam.x)>view.w/zoom/2+radius+45/zoom||Math.abs(s.y-cam.y)>view.h/zoom/2+radius+45/zoom)continue;ctx.globalAlpha=s.life/18;ctx.drawImage(signalGlow(s.type),s.x-radius,s.y-radius,radius*2,radius*2);ctx.globalAlpha=1;ctx.strokeStyle=rgba(col,s.life/18*.65);ctx.lineWidth=1.2/zoom;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(s.x,s.y,12+i*9+(t*9)%9,0,Math.PI*2);ctx.stroke()}{ctx.strokeStyle=rgba(col,s.life/18*.32);ctx.setLineDash([4/zoom,8/zoom]);ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}ctx.fillStyle=col;ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);ctx.fill()}
  const bodies=world.organisms.filter(c=>visible(c,world.r(c)*1.8+8/zoom));beginVisualFrame(t,bodies.length);
  const byId=new Map(bodies.map(c=>[c.id,c]));
  for(const c of bodies){const p=byId.get(c.host||c.partner);if(p&&c.id!==p.id){ctx.strokeStyle=c.host?"#d39b84a0":"#cfca8599";ctx.lineWidth=1.2/zoom;ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(p.x,p.y);ctx.stroke()}}

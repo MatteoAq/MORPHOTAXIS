@@ -273,6 +273,12 @@ function createOrganismWorld(seed=42,options={}){
   if(persistent){const existing=signals.find(q=>q.persistent&&q.type===type&&Math.hypot(q.x-x,q.y-y)<25);if(existing){existing.x=x;existing.y=y;existing.life=18;signals.splice(signals.indexOf(existing),1);signals.push(existing);stats.signal++;return true}}
   if(signals.length>=8)signals.shift();signals.push({x,y,type,life:18,radius:type<2?650:260,persistent});stats.signal++;return true;
  }
+ // Relocate or erase one existing field without disturbing other territories.
+ function moveMarker(marker,x,y){
+  if(!collective.active||!marker?.persistent||!signals.includes(marker)||!Number.isFinite(x)||!Number.isFinite(y))return false;
+  marker.x=clamp(x,0,W);marker.y=clamp(y,0,H);stats.signal++;return true;
+ }
+ function removeMarker(marker){const i=signals.indexOf(marker);if(!collective.active||i<0)return false;signals.splice(i,1);return true}
  function spatial(items,size=180){
   // World-local, dense bucket storage. Keep query order and optional scratch arrays.
   const nx=Math.ceil(W/size)+4,ny=Math.ceil(H/size)+4,grid=new Array(nx*ny),overflow=[];
@@ -355,8 +361,14 @@ function createOrganismWorld(seed=42,options={}){
    const light=illumination(c);
    if(c===core&&input.target)steer(input.target.x,input.target.y,1.8);
    else if(c!==core||!input.manualIdle){
-    let best=null,score=0;const reach=340+r(c)*.5;
-    for(const f of nutrients(c,reach,foodScratch)){if(f.mass<=0||Math.abs(f.x-c.x)>reach||Math.abs(f.y-c.y)>reach)continue;const d=dist(c,f);if(d>reach)continue;const v=(1+2*c.traits[f.type])/(d+25);if(v>score){best=f;score=v}}
+    // Food pheromones change the foraging decision, not just movement speed.
+    // Hungry organisms prioritize the energy in a patch; well-fed organisms
+    // seek biomass. Larger food patches justify a longer journey.
+    let best=null,score=0;const focus=c.chemical[0],hunger=clamp(1-c.energy/Math.max(1,c.m*1.65),0,1),reach=340+r(c)*.5+180*focus;
+    const yields=focus>.01?[0,1,2].map(type=>feedingYield(c,type)):null;
+    for(const f of nutrients(c,reach,foodScratch)){if(f.mass<=0||Math.abs(f.x-c.x)>reach||Math.abs(f.y-c.y)>reach)continue;const d=dist(c,f);if(d>reach)continue;
+     let value=1+2*c.traits[f.type];if(yields){const y=yields[f.type],utility=(1-hunger)*y.mass/.82+hunger*y.energy/4.6;value=value*(1-focus)+focus*2*utility*Math.sqrt(Math.min(16,f.mass))}
+     const v=value/(d+25);if(v>score){best=f;score=v}}
     if(best)steer(best.x,best.y,.9*(1-.65*c.niche[0])*(1+c.chemical[0]*1.3)*(1-.65*c.chemical[1])*(1-.75*light*c.traits[0]));
     else {ax=Math.cos(c.phase+time*.33)*.45;ay=Math.sin(c.phase+time*.31)*.45}
     for(const o of near(c,300,scratch)){
@@ -430,7 +442,7 @@ function createOrganismWorld(seed=42,options={}){
  }
  // cells is a read-only compatibility alias for the existing cell-effect renderer.
  // It is the same array of independent bodies, not an internal simulation.
- return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,lightAccess,lightZones,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
+ return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,moveMarker,removeMarker,consume,evolve,canSplit,split,canFuse,fuse,illumination,lightAccess,lightZones,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
 }
 const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization,feedingYield};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
 })(typeof window==="undefined"?globalThis:window);

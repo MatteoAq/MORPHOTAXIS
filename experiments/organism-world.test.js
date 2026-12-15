@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict');
 const {createOrganismWorld,STAGES,DIET_BUDGET,specialization,feedingYield}=require('./organism-world.js');
 const {createColonyPilot,createMatureColonyPilot}=require('./colony-replay.js');
+const {createTerritoryPilot}=require('./territory-replay.js');
 const EPS=1e-7;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<EPS,[a,b]);
 function balance(w,start){
@@ -219,6 +220,16 @@ for(const seed of [42,43,69]){
  assert.ok(enteredAt!==null&&w.collective.supercolony&&status.count>=w.COLONY_RULES.minMembers&&status.ready,JSON.stringify({enteredAt,time:w.time,status}));
  assert.ok(w.stats.autoBirths>0);assert.ok(w.totals().stages.every(n=>n>0));balance(w,start);
  console.log('PASS natural cell-to-supercolony gameplay',JSON.stringify({seed,enteredAt,establishedAt:w.collective.establishedAt,status,stats:w.stats}));
+}
+// Keep the old fixed-field Node replay as a separate strategy. Also require
+// the resource-aware early path to achieve the same territorial objective.
+{
+ const w=createOrganismWorld(42),start=w.totals(),pilot=createTerritoryPilot(w);
+ for(let i=0;i<60*720&&pilot.step();i++){}
+ const status=w.colonyStatus();
+ assert.ok(pilot.enteredAt!==null&&status.supercolony&&status.ready&&status.count>=6,JSON.stringify({time:w.time,status}));
+ assert.ok(w.stats.autoBirths>0&&w.totals().stages.every(n=>n>0));balance(w,start);
+ console.log('PASS natural active territory strategy',JSON.stringify({time:w.time,enteredAt:pilot.enteredAt,groups:status.groups.map(g=>g.count),status}));
 }
 // A food signal must improve a concrete decision, not just accelerate the
 // existing nearest-food response. Identical low-reserve mineral specialists

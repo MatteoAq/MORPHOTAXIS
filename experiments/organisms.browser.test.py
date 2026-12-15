@@ -10,6 +10,10 @@ args=parser.parse_args()
 args.output.mkdir(parents=True,exist_ok=True)
 root=Path(__file__).parent
 html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).read_text()+'</script>',(root/'organisms.html').read_text())
+# The public entry point and the exact offline build tested below must be
+# identical. No old prototype may remain at the repository root.
+published=(root.parent/'index.html').read_text(encoding='utf-8')
+assert published==html,'index.html is stale; run python build.py'
 (args.output/'MORPHOTAXIS_organisms.html').write_text(html,encoding='utf-8')
 frozen=html.replace('<body>','<body><script>window.requestAnimationFrame=()=>0;</script>',1)
 def intersects(a,b):

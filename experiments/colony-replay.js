@@ -74,7 +74,7 @@ function createMatureColonyPilot(world,hooks={},strategy='central'){
    }
    if(world.collective.supercolony&&(strategy!=='central'||everCentral)){
     if(holdSince===null)holdSince=t;
-    if(t-holdSince>=30&&(strategy!=='central'||n.counts.central>0))return false;
+    if(t-holdSince>=30&&world.colonyStatus().ready&&(strategy==='central'?n.counts.central>0:n.counts.distributed>0))return false;
    }else holdSince=null;
   }
   advance(1/60,world.collective.active?{}:{target});ticks++;

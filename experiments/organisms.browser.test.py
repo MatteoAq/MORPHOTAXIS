@@ -15,7 +15,7 @@ html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).
 published=(root.parent/'index.html').read_text(encoding='utf-8')
 assert published==html,'index.html is stale; run python build.py'
 (args.output/'MORPHOTAXIS_organisms.html').write_text(html,encoding='utf-8')
-frozen=html.replace('<body>','<body><script>window.requestAnimationFrame=()=>0;</script>',1)
+frozen=html.replace('<body>','<body><script>window.__realRAF=requestAnimationFrame.bind(window);window.requestAnimationFrame=()=>0;</script>',1)
 def intersects(a,b):
     return min(a['x']+a['width'],b['x']+b['width'])>max(a['x'],b['x']) and min(a['y']+a['height'],b['y']+b['height'])>max(a['y'],b['y'])
 with sync_playwright() as pw:
@@ -273,6 +273,20 @@ with sync_playwright() as pw:
         assert pg.locator('#menu').is_hidden()
         print('PASS session result, continued life, extinction and restart',width,height,flush=True)
         assert not errors,errors
+        if width==1440:
+            parity=pg.evaluate("""()=>{
+              let max=0,total=0,n=0;
+              for(let type=0;type<5;type++)for(const fade of [1,.5,.1])for(const size of [96,384,1024]){
+                const a=document.createElement('canvas'),b=document.createElement('canvas');a.width=a.height=b.width=b.height=size;const x=a.getContext('2d'),y=b.getContext('2d');
+                for(const c of [x,y]){c.fillStyle='#10272a';c.fillRect(0,0,size,size)}
+                const r=size/2,g=x.createRadialGradient(r,r,0,r,r,r);g.addColorStop(0,rgba(signalColors[type],fade*.13));g.addColorStop(1,rgba(signalColors[type],0));x.fillStyle=g;x.fillRect(0,0,size,size);
+                y.globalAlpha=fade;y.drawImage(signalGlow(type),0,0,size,size);y.globalAlpha=1;
+                const u=x.getImageData(0,0,size,size).data,v=y.getImageData(0,0,size,size).data;for(let i=0;i<u.length;i++){const d=Math.abs(u[i]-v[i]);max=Math.max(max,d);total+=d;n++}
+              }
+              return {max,mae:total/n,cache:signalGlows.size,reused:signalGlow(0)===signalGlow(0)};
+            }""")
+            assert parity['max']<=8 and parity['mae']<1 and parity['cache']==5 and parity['reused'],parity
+            print('PASS signal glow color and fade parity '+json.dumps(parity),flush=True)
         print('PASS organism HUD',width,height,flush=True)
         pg.close()
 
@@ -432,5 +446,27 @@ with sync_playwright() as pw:
         assert pg.locator('#menu').is_hidden() and pg.locator('#state').inner_text()=='Сверхколония'
         pg.screenshot(path=str(args.output/f'mature-{strategy}.png'))
         print('PASS natural mature browser strategy',strategy,flush=True)
+        # Measure actual live rendering and simulation with the same naturally
+        # evolved colony, not just an isolated mature organism or a fixture.
+        pg.evaluate("""()=>{
+          const originalRender=render,start=matureInitial;let rendered=0;
+          render=function(t){rendered++;originalRender(t)};
+          window.__organismAudit={rendered:()=>rendered,snapshot(){
+            const a=world.totals(),l=world.ledger,p=core();
+            return {...a,time:world.time,player:p?.id,own:world.ownMembers().length,signals:world.signals.length,network:world.coordinationStatus().mode,supercolony:world.collective.supercolony,finite:world.organisms.every(c=>Number.isFinite(c.m)&&Number.isFinite(c.energy)&&c.m>=4&&c.energy>=0),
+            massError:a.mass-start.mass-l.foodMass-l.solarMass+l.starvation+l.predationWaste+l.detritusMass,
+            energyError:a.energy-start.energy-l.foodEnergy-l.solarEnergy-l.predationEnergy+l.metabolism+l.growthEnergy+l.overflow+l.detritusEnergy};
+          }};
+          window.requestAnimationFrame=window.__realRAF;last=0;acc=0;requestAnimationFrame(frame);
+        }""")
+        scene=pg.evaluate('window.__organismAudit.snapshot()')
+        timing=measure()
+        mature_row={'strategy':strategy,'mode':'live-supercolony','scene':scene,**timing,'pageErrors':errors.copy()}
+        print('MATURE_FRAME_TIMING '+json.dumps(mature_row),flush=True)
+        (args.output/f'mature-{strategy}-timing.json').write_text(json.dumps(mature_row,indent=2))
+        assert timing['frames']>0 and timing['simulatedPerWallSecond']>.8 and timing['after']['player'] and timing['after']['finite'] and not errors,mature_row
+        assert max(abs(timing['after']['massError']),abs(timing['after']['energyError']))<1e-5,mature_row
+        assert 0<timing['p95FrameMs']<=timing['p99FrameMs']<=timing['longestFrameMs'],mature_row
+        pg.screenshot(path=str(args.output/f'mature-{strategy}-live.png'))
         pg.close()
     browser.close()

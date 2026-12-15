@@ -50,6 +50,8 @@ with sync_playwright() as pw:
         pg.click('#observe')
         assert pg.locator('#observation').is_visible() and pg.evaluate('paused')
         assert pg.locator('#obsTraits li').count()==7
+        assert pg.locator('#obsNutrition tr').count()==3
+        assert pg.locator('#obsNutrition tr').first.inner_text().split()==['Растения','0.82','4.6']
         assert 'Потомство: ещё' in pg.locator('#obsReproduction').inner_text()
         assert '55' in pg.locator('#obsEvolution').inner_text()
         pg.evaluate('observer.scrollTop=observer.scrollHeight')
@@ -333,6 +335,26 @@ with sync_playwright() as pw:
             }""")
             assert parity['max']<=8 and parity['mae']<1 and parity['cache']==5 and parity['reused'],parity
             print('PASS signal glow color and fade parity '+json.dumps(parity),flush=True)
+        # Controlled ecological feedback fixture: the player sees effective
+        # rather than nominal light, actual dietary yields and a dispersal hint.
+        pg.evaluate("""()=>{
+          world=createOrganismWorld(5,{empty:true,renew:false});lightLayer.clear();
+          for(let i=0;i<8;i++){const a=i*Math.PI/4;world.spawn(1300+Math.cos(a)*24,900+Math.sin(a)*24,i<5?1:2,160,[.95,.05,.05],264,2)}
+          world.enterCollective();world.step(1/60,{});cam={x:1300,y:900};zoom=.53;updateHUD();render(world.time);
+        }""")
+        assert 'не хватает света' in pg.locator('#colonyGoal').inner_text()
+        assert pg.evaluate('world.lightZones()[3].share<.6')
+        pg.click('#observe')
+        assert pg.locator('#obsLightWarning').is_visible()
+        assert pg.locator('#obsNutrition tr').first.inner_text().split()==['Растения','0.92','6.3']
+        assert pg.evaluate("Number.parseInt($('obsLight').textContent)===Math.round(world.lightAccess(core()).effective*100)")
+        if width in (1440,390,320):
+            pg.locator('#obsNutrition').scroll_into_view_if_needed()
+            pg.screenshot(path=str(args.output/f'nutrition-{width}.png'))
+        pg.click('#obsClose')
+        pg.wait_for_function('!observer.open&&!paused',polling=50)
+        assert not errors,errors
+        print('PASS resource pressure feedback',width,height,flush=True)
         print('PASS organism HUD',width,height,flush=True)
         pg.close()
 

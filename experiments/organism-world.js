@@ -38,6 +38,12 @@ function specialization(c){
  if(best<0)for(const i of support)if(scores[i]>strength){best=i;strength=scores[i]}
  const role=SPECIALIZATIONS[best+1];return {...role,strength:best<0?0:strength,secondary:secondary.filter(v=>v.id!==role.id)};
 }
+// Differentiated digestive structures improve matched nutrition rather than
+// making every large body a universally better consumer.
+function feedingYield(c,type){
+ const maturity=c.stage/3,match=c.traits[type],fit=1+maturity*(.6*match-.35*(1-match));
+ return {mass:.82*(1+maturity*(.20*match-.16*(1-match))),energy:[4.6,6.8,1.3][type]*fit};
+}
 const STAGES=Object.freeze([
  Object.freeze({name:"Клетка",minimum:4,evolve:55,capacity:90,reproduce:39}),
  Object.freeze({name:"Колониальный организм",minimum:55,evolve:150,capacity:230,reproduce:120}),
@@ -60,7 +66,17 @@ function createOrganismWorld(seed=42,options={}){
  const stats={eaten:[0,0,0],kills:0,divisions:0,fusions:0,filtered:0,stolen:0,exchanged:0,solar:0,resting:0,signal:0,solarGrowth:0,evolutions:0,ownEvolutions:0,autoBirths:0};
  const ledger={foodMass:0,foodEnergy:0,solarEnergy:0,solarMass:0,metabolism:0,growthEnergy:0,starvation:0,predationWaste:0,predationEnergy:0,overflow:0,detritusMass:0,detritusEnergy:0};
  const r=c=>4.1*Math.sqrt(Math.max(0,c.m)),capacity=c=>STAGES[c.stage].capacity;
- function illumination(c){let best=0;for(const l of lights){if(Math.abs(c.x-l.x)>l.r||Math.abs(c.y-l.y)>l.r)continue;best=Math.max(best,1-dist(c,l)/l.r)}return best}
+ // Each light zone has a finite incident flux. Allocation depends on the
+ // illuminated surface and phototrophic anatomy, not on team or stage.
+ const lightCapacity=l=>8*(l.r/240)**2;
+ const lightDemand=lights.map(()=>0);
+ function lightSource(c){let best=0,index=-1;for(let i=0;i<lights.length;i++){const l=lights[i];if(Math.abs(c.x-l.x)>l.r||Math.abs(c.y-l.y)>l.r)continue;const v=1-dist(c,l)/l.r;if(v>best){best=v;index=i}}return {raw:best,index}}
+ function sampleLight(){lightDemand.fill(0);for(const c of organisms){if(c.m<4)continue;const q=lightSource(c);if(q.index>=0)lightDemand[q.index]+=q.raw*Math.sqrt(c.m/22)*c.traits[0]}}
+ function illumination(c){return lightSource(c).raw}
+ function lightShare(index){return Math.min(1,lightCapacity(lights[index])/Math.max(.00001,lightDemand[index]))}
+ function lightAccess(c){const q=lightSource(c),share=q.index<0?1:lightShare(q.index);return {raw:q.raw,effective:q.raw*share,share}}
+ function lightZones(){return lights.map((l,i)=>({x:l.x,y:l.y,r:l.r,share:lightShare(i)}))}
+
  function confine(c){const radius=r(c);c.x=clamp(c.x,radius,W-radius);c.y=clamp(c.y,radius,H-radius)}
  function spawn(x,y,team=2,m=22,traits=[.12,.12,.12],energy=32,stage=0){
   if(organisms.length>=MAX_ORGANISMS||!Number.isInteger(stage)||!STAGES[stage]||!Number.isFinite(m)||m<4||m>STAGES[stage].capacity||!Number.isFinite(energy)||energy<0||energy>m*2.7)return null;
@@ -192,7 +208,7 @@ function createOrganismWorld(seed=42,options={}){
  function limitEnergy(c){const excess=Math.max(0,c.energy-c.m*2.7);c.energy-=excess;ledger.overflow+=excess}
  function consume(c,p,amount=p.mass){
   amount=Math.min(p.mass,amount);if(amount<=0)return;
-  p.mass-=amount;c.intake[p.type]+=amount;const gain=Math.min(amount*.82,Math.max(0,capacity(c)-c.m)),energy=amount*[4.6,6.8,1.3][p.type]+(amount*.82-gain)*1.5;
+  p.mass-=amount;c.intake[p.type]+=amount;const nutrition=feedingYield(c,p.type),potential=amount*nutrition.mass,gain=Math.min(potential,Math.max(0,capacity(c)-c.m)),energy=amount*nutrition.energy+(potential-gain)*1.5;
   c.m+=gain;c.energy+=energy;ledger.foodMass+=gain;ledger.foodEnergy+=energy;
   const scale=Math.max(1,Math.sqrt(c.m/22));
   for(let i=0;i<3;i++)c.traits[i]=clamp(c.traits[i]+(i===p.type?.034:-.009)*amount/(2*scale),0,1);
@@ -327,6 +343,7 @@ function createOrganismWorld(seed=42,options={}){
  function step(dt,input={}){
   if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(.05,dt);time+=dt;
   for(let i=signals.length-1;i>=0;i--){if(signals[i].persistent)continue;signals[i].life-=dt;if(signals[i].life<=0)signals.splice(i,1)}
+  sampleLight();
   const core=collective.active?null:player(),near=spatial(organisms),nutrients=spatial(food),scratch=[],foodScratch=[],smooth=1-Math.exp(-dt*3.5),chemicalK=1-Math.exp(-dt*5),physK=1-Math.exp(-dt/22),tissueK=1-Math.exp(-dt/9),ecoK=1-Math.exp(-dt/18);
   for(const c of organisms){
    if(c.m<4)continue;c.age+=dt;c.cd=Math.max(0,c.cd-dt);c.damage=Math.max(0,c.damage-dt*3);
@@ -357,7 +374,7 @@ function createOrganismWorld(seed=42,options={}){
    const norm=Math.max(1,Math.hypot(ax,ay));c.vx+=(ax/norm*speed-c.vx)*smooth;c.vy+=(ay/norm*speed-c.vy)*smooth;
    const movement=Math.hypot(c.vx,c.vy);if(movement>3)c.heading=Math.atan2(c.vy,c.vx);
    c.x+=c.vx*dt;c.y+=c.vy*dt;confine(c);
-   const illuminationNow=illumination(c);physiology(c,dt,illuminationNow,movement,threat,physK,tissueK);ecologyTraits(c,dt,illuminationNow,movement,ecoK);
+   const illuminationNow=lightAccess(c).effective;physiology(c,dt,illuminationNow,movement,threat,physK,tissueK);ecologyTraits(c,dt,illuminationNow,movement,ecoK);
    // All costs and production are continuous functions of body mass, not
    // sums over retained cells. Larger organisms have proportionate reserves.
    const scale=Math.sqrt(c.m/22),production=dt*scale*illuminationNow*c.traits[0]*(7.2+3*c.roles[0]+2*c.tissue[0]);c.energy+=production;ledger.solarEnergy+=production;c.practice[0]=clamp(c.practice[0]+production*.016/Math.max(1,scale),0,1);
@@ -413,7 +430,7 @@ function createOrganismWorld(seed=42,options={}){
  }
  // cells is a read-only compatibility alias for the existing cell-effect renderer.
  // It is the same array of independent bodies, not an internal simulation.
- return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
+ return {W,H,organisms,get cells(){return organisms},food,signals,lights,stats,ledger,lineages,history,r,capacity,player,spawn,step,mark,consume,evolve,canSplit,split,canFuse,fuse,illumination,lightAccess,lightZones,census,totals,collective,COLONY_RULES,ownMembers,canEnterCollective,enterCollective,colonyStatus,coordination,coordinationStatus,canPulse,pulse,MAX_ORGANISMS,get time(){return time},get nutrientRandomState(){return s}};
 }
-const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
+const api={createOrganismWorld,STAGES,DIET_BUDGET,SPECIALIZATIONS,specialization,feedingYield};if(typeof module!=="undefined")module.exports=api;else root.OrganismWorld=api;
 })(typeof window==="undefined"?globalThis:window);
